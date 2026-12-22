@@ -223,7 +223,7 @@ void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
 			return;
 		if (pending && (mode != run_mode || pending == FLUX_SPRITES))
 			drainRun();
-		if (mode == GL_TRIANGLE_STRIP || mode == GL_TRIANGLES || mode == GL_POINTS ||
+		if (mode == GL_TRIANGLE_FAN || mode == GL_TRIANGLE_STRIP || mode == GL_TRIANGLES || mode == GL_POINTS ||
 		    mode == GL_LINES || mode == GL_LINE_LOOP || mode == GL_LINE_STRIP) {
 			run_mode = mode;
 			run_first[pending] = first;
@@ -316,7 +316,7 @@ static GLboolean canBatchArrays(void) {
 }
 
 static void submitBatch(GLenum mode, uint16_t *indices, GLsizei size, GLsizei draws, GLboolean reused) {
-	GLenum output = (mode == GL_LINE_LOOP || mode == GL_LINE_STRIP) ? GL_LINES : mode;
+	GLenum output = fluxOutputMode(mode);
 	SceGxmPrimitiveType primitive;
 	gl_primitive_to_gxm(output, primitive, size);
 	scene_reset();
