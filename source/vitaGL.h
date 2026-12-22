@@ -893,6 +893,8 @@ typedef struct {
 	uint32_t batches, source_draws, submitted_draws, index_bytes, fallbacks;
 } VglBatchStats;
 void vglSetBatching(GLboolean enabled);
+// Opt-in copy budget per glMultiDrawElements, capped at 32 KiB. Zero disables.
+void vglSetElementCopyBudget(uint32_t bytes);
 // FluxGL 0.4. Immutable indices only. Keep the vertex layout valid on each draw.
 typedef struct VglPreparedBatch VglPreparedBatch;
 VglPreparedBatch *vglPrepareArrayBatch(GLenum mode, const GLint *first, const GLsizei *count,

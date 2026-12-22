@@ -315,23 +315,25 @@ static GLboolean canBatchArrays(void) {
 #endif
 }
 
-enum FluxIndexSource { FLUX_TEMP, FLUX_SPRITE_TABLE, FLUX_PREPARED };
+enum FluxIndexSource { FLUX_TEMP, FLUX_TEMP32, FLUX_SPRITE_TABLE, FLUX_PREPARED };
 
 static void submitBatch(GLenum mode, uint16_t *indices, GLsizei size, GLsizei draws, enum FluxIndexSource source) {
 	GLenum output = fluxOutputMode(mode);
 	SceGxmPrimitiveType primitive;
 	gl_primitive_to_gxm(output, primitive, size);
 	scene_reset();
-	if (_glDrawElements_CustomShadersIMPL(indices, size, 0, 0, SCE_GXM_INDEX_SOURCE_INDEX_16BIT)) {
-		sceGxmDraw(gxm_context, primitive, SCE_GXM_INDEX_FORMAT_U16, indices, size);
+	GLboolean wide = source == FLUX_TEMP32;
+	SceGxmIndexSource kind = wide ? SCE_GXM_INDEX_SOURCE_INDEX_32BIT : SCE_GXM_INDEX_SOURCE_INDEX_16BIT;
+	if (_glDrawElements_CustomShadersIMPL(indices, size, 0, 0, kind)) {
+		sceGxmDraw(gxm_context, primitive, wide ? SCE_GXM_INDEX_FORMAT_U32 : SCE_GXM_INDEX_FORMAT_U16, indices, size);
 		batch_stats.batches++;
 		batch_stats.source_draws += draws;
 		batch_stats.submitted_draws++;
 		if (source == FLUX_SPRITE_TABLE) {
 			flux_stats.sprite_batches++;
 			flux_stats.sprite_quads += draws;
-		} else if (source == FLUX_TEMP) {
-			batch_stats.index_bytes += size * sizeof(uint16_t);
+		} else if (source == FLUX_TEMP || wide) {
+			batch_stats.index_bytes += size * (wide ? 4u : 2u);
 		}
 	}
 	restore_polygon_mode(primitive);

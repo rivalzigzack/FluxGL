@@ -2,7 +2,7 @@
 TARGET          := libvitaGL
 HAVE_VERTEX_LAYOUT_CACHE ?= 1
 HAVE_SHADER_CACHE ?= 1
-VGL_REVISION := fluxgl-0.6
+VGL_REVISION := fluxgl-0.7
 SOURCES         := source source/utils source/utils/preprocessor
 
 CFILES   := $(foreach dir,$(SOURCES), $(wildcard $(dir)/*.c))
