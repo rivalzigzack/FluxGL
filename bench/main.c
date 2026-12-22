@@ -127,7 +127,7 @@ static int setup(FILE *log) {
 }
 
 int main(void) {
-	FILE *log = fopen("ux0:data/fluxgl07.csv", "w");
+	FILE *log = fopen("ux0:data/fluxgl08.csv", "w");
 	if (!log)
 		return 1;
 	vglInitExtended(0, 960, 544, 4 << 20, SCE_GXM_MULTISAMPLE_NONE);
@@ -140,14 +140,18 @@ int main(void) {
 		return 2;
 	}
 	VglPreparedBatch *prepared = vglPrepareArrayBatch(GL_TRIANGLE_FAN, fan_first, count, STRIPS, 8192);
-	if (!prepared) {
-		fprintf(log, "Cannot prepare fan indices\n");
+	VglPreparedBatch *snapshot = vglPrepareElementBatch(GL_TRIANGLES, element_counts,
+		GL_UNSIGNED_SHORT, sparse_offsets, STRIPS, 8192);
+	if (!prepared || vglPreparedBatchBytes(snapshot) != 6160) {
+		vglDestroyPreparedBatch(&snapshot);
+		vglDestroyPreparedBatch(&prepared);
+		fprintf(log, "Cannot prepare benchmark indices\n");
 		fclose(log);
 		return 3;
 	}
 	fprintf(log, "pass,mode,frame,submit_us,finish_us,merged_ranges,batches,fallbacks,sprites,skipped_programs,skipped_textures,index_bytes,skipped_streams,gl_error\n");
 	// Mirrored passes: individual draws, cache only, automatic run, explicit multi-draw.
-	const int modes[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0};
+	const int modes[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0};
 	for (int pass = 0; pass < (int)(sizeof(modes) / sizeof(modes[0])); ++pass) {
 		int mode = modes[pass];
 		vglSetBatching((mode >= 2 && mode <= 6 && mode != 4) || mode >= 10);
@@ -160,7 +164,9 @@ int main(void) {
 			vglGetFluxStats(NULL, GL_TRUE);
 			glClear(GL_COLOR_BUFFER_BIT);
 			uint32_t start = sceKernelGetProcessTimeLow();
-			if (mode >= 11) {
+			if (mode == 13) {
+				vglDrawPreparedBatch(snapshot);
+			} else if (mode >= 11) {
 				glMultiDrawElements(GL_TRIANGLES, element_counts, GL_UNSIGNED_SHORT, sparse_offsets, STRIPS);
 			} else if (mode >= 9) {
 				glMultiDrawElements(GL_TRIANGLES, element_counts, GL_UNSIGNED_SHORT, element_offsets, STRIPS);
@@ -190,6 +196,7 @@ int main(void) {
 			uint32_t finish = sceKernelGetProcessTimeLow();
 			uint32_t skipped = vglGetSkippedStreams(GL_FALSE);
 			if (frame == -10 && !checkFrame(pass, log)) {
+				vglDestroyPreparedBatch(&snapshot);
 				vglDestroyPreparedBatch(&prepared);
 				fclose(log);
 				return 5;
@@ -210,5 +217,6 @@ int main(void) {
 		fflush(log);
 	}
 	fclose(log);
-	return vglDestroyPreparedBatch(&prepared) ? 0 : 4;
+	GLboolean released = vglDestroyPreparedBatch(&snapshot);
+	return vglDestroyPreparedBatch(&prepared) && released ? 0 : 4;
 }
