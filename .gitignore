@@ -55,3 +55,9 @@ Temporary Items
 # Vita build stuffs
 *.a
 *.o
+
+# Python report tools and local benchmark captures
+__pycache__/
+*.py[cod]
+fluxgl*.csv
+vitagl-pair*.csv

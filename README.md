@@ -37,6 +37,8 @@ vglApplyProfile(VGL_PROFILE_CACHED);
 
 Use the `VGL_PROFILE_` prefix for each name. The default is `COMPAT`. Ordinary draw calls stay separate unless you explicitly group them. Keep transparent objects in their original order.
 
+For more examples of the underlying API, see the [original vitaGL samples](https://github.com/Rinnegatamante/vitaGL/tree/0346b5fb3c2dbaef4cc8ab55073a4bf8dbdd2c9c/samples).
+
 ## How to tell if it helps
 
 The [paired benchmark](bench/pair.c) draws the same scene with FluxGL and [upstream vitaGL at 0346b5f](https://github.com/Rinnegatamante/vitaGL/tree/0346b5fb3c2dbaef4cc8ab55073a4bf8dbdd2c9c). With both libraries built in sibling folders named `FluxGL` and `vitagl`, run `make -C bench pair` from the FluxGL folder.

@@ -11,9 +11,6 @@ CFILES   := $(foreach dir,$(SOURCES), $(wildcard $(dir)/*.c))
 CPPFILES := $(foreach dir,$(SOURCES), $(wildcard $(dir)/*.cpp))
 OBJS     := $(CFILES:.c=.o) $(CPPFILES:.cpp=.o)
 
-SAMPLES     := $(foreach dir,$(wildcard samples/*), $(dir).smp)
-SAMPLES_CLR := $(foreach dir,$(wildcard samples/*), $(dir).smpc)
-
 PREFIX  = arm-vita-eabi
 CC      = $(PREFIX)-gcc
 CXX     = $(PREFIX)-g++
@@ -298,6 +295,7 @@ endif
 
 CXXFLAGS  = $(CFLAGS) -fexceptions -std=gnu++11 -Wno-write-strings
 
+.PHONY: all clean install
 all: $(TARGET).a
 
 source/custom_shaders.o: source/flux_uniform.inc
@@ -307,20 +305,11 @@ $(OBJS): source/vitaGL.h source/shared.h source/flux_stream.h
 $(TARGET).a: $(OBJS)
 	$(AR) -rc $@ $^
 	
-%.smpc:
-	@make -C $(@:.smpc=) clean
-	
-%.smp:
-	@make -C $(@:.smp=)
-	ls -1 $(@:.smp=)/*.vpk | xargs -L1 -I{} cp {} .
-	
-clean: $(SAMPLES_CLR)
-	@rm -rf $(TARGET).a $(TARGET).elf $(OBJS)
+clean:
+	@rm -f $(TARGET).a $(TARGET).elf $(OBJS)
 	
 install: $(TARGET).a
 	@mkdir -p $(VITASDK)/$(PREFIX)/lib/
 	cp $(TARGET).a $(VITASDK)/$(PREFIX)/lib/
 	@mkdir -p $(VITASDK)/$(PREFIX)/include/
 	cp source/vitaGL.h $(VITASDK)/$(PREFIX)/include/
-	
-samples: $(SAMPLES)
