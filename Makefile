@@ -300,6 +300,7 @@ all: $(TARGET).a
 
 source/debug.o: source/utils/font_utils.h
 source/custom_shaders.o: source/flux_uniform.inc
+source/custom_shaders.o: source/flux_single.inc
 source/draw.o: source/flux_batch.h source/flux_prepared.inc source/flux_elements.inc source/flux_ranges.inc
 $(OBJS): source/vitaGL.h source/shared.h source/flux_stream.h
 

@@ -1,6 +1,6 @@
 # FluxGL
 
-[Credits and code origins](CREDITS.md) · [Technical guide in Russian](FLUXGL.md)
+[Credits and code origins](CREDITS.md) ﾂｷ [Technical guide in Russian](FLUXGL.md)
 
 FluxGL is an experimental fork of [vitaGL](https://github.com/Rinnegatamante/vitaGL) for the PlayStation Vita. The goal is to spend less CPU time sending drawing commands to the GPU while keeping the same picture on screen.
 
@@ -8,17 +8,18 @@ Imagine a game drawing 512 tiles from one texture atlas. The tiles share a shade
 
 Whether that saves time depends on the game. If the order changes every frame, copying indices might cost more than it saves. That's why the optimizations are optional and why the project includes a comparison against upstream vitaGL.
 
-## 1.0.3 beta on main
+## 1.0.4 beta on main
 
-The benchmark now stays open after all 36 passes. It shows median times in microseconds with each optimization off and on. Lower values are better. Press X to exit. If a check fails, the screen shows the reason and the number of completed passes.
+When a shader uses one vertex attribute, repeated draws can now bind a cached layout without walking the attribute list twice. The code still resolves the current buffer address on each draw so a port can replace its vertex data.
 
-This build inlines the vertex stream cache check and groups adjacent index ranges when copying scattered EBO data. The impact on Vita hardware still needs measurement. Keep your 1.0.2 CSV for comparison.
+Build both tests with `make -C bench fluxgl.vpk cubes.vpk`. Each app shows median times in microseconds after the last pass. Lower values are better. Press X to exit.
 
-### Quad batching from 1.0.2
+| App | What it measures | Report command after copying the file from ux0:data/ |
+| --- | --- | --- |
+| fluxgl.vpk | The same 18 tile tests as 1.0.3, including individual draws and batching | `python bench/report.py fluxgl104.csv` |
+| cubes.vpk | 48 lit, textured cubes with depth testing, using 8-bit and 16-bit indices in client memory and GPU buffers | `python bench/report3d.py fluxgl104-3d.csv` |
 
-Version 1.0.2 fixes incorrect index counts for quads, line strips and line loops in glMultiDrawArrays. With batching enabled, consecutive quads can share one draw using vitaGL's existing index table.
-
-Run `make -C bench` and install `bench/fluxgl.vpk` on your Vita. Copy `ux0:data/fluxgl103.csv` to your computer and run `python bench/report.py fluxgl103.csv`. Modes 16 and 17 draw the same 512 quads with batching off and on.
+The cube test draws six rows per frame. It checks one warmup image in each pass against the first pass, then measures 240 frames. Each of the four modes runs twice, in opposite order. Compare the tile results with 1.0.3 to evaluate the custom shader change. The cubes use the fixed-function pipeline.
 
 Previous release **[1.0.1 beta](https://github.com/rivalzigzack/FluxGL/releases/tag/v1.0.1-beta)**
 

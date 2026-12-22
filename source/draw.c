@@ -152,7 +152,7 @@ GLboolean prim_is_non_native = GL_FALSE; // Flag for when a primitive not suppor
 		break; \
 	}
 
-static inline __attribute__((always_inline)) void convert_16_to_8bit_indices(uint16_t *restrict dst, const uint8_t *restrict src, int32_t count) {
+static inline __attribute__((always_inline)) void fluxExpandU8Indices(uint16_t *restrict dst, const uint8_t *restrict src, int32_t count) {
 	for (int32_t i = 0; i < count; i++) {
 		dst[i] = src[i];
 	}
@@ -210,17 +210,17 @@ void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
 #ifndef SKIP_ERROR_HANDLING
 	if (phase == MODEL_CREATION) {
 		SET_GL_ERROR(GL_INVALID_OPERATION)
-	} else if (count <= 0) {
+	} else if (count < 0) {
 		SET_GL_ERROR_WITH_VALUE(GL_INVALID_VALUE, count)
 	}
 #endif
+	if (!count)
+		return;
 	if (recording) {
 		if (first < 0 || count < 0 || first > INT32_MAX - count) {
 			SET_GL_ERROR(GL_INVALID_VALUE)
 			return;
 		}
-		if (!count)
-			return;
 		if (pending && (mode != run_mode || pending == FLUX_SPRITES))
 			drainRun();
 		if (mode == GL_QUADS || mode == GL_TRIANGLE_FAN || mode == GL_TRIANGLE_STRIP || mode == GL_TRIANGLES || mode == GL_POINTS ||
@@ -505,10 +505,12 @@ void glDrawElements(GLenum mode, GLsizei count, GLenum type, const GLvoid *gl_in
 		SET_GL_ERROR_WITH_VALUE(GL_INVALID_ENUM, type)
 	} else if (phase == MODEL_CREATION) {
 		SET_GL_ERROR(GL_INVALID_OPERATION)
-	} else if (count <= 0) {
+	} else if (count < 0) {
 		SET_GL_ERROR_WITH_VALUE(GL_INVALID_VALUE, count)
 	}
 #endif
+	if (!count)
+		return;
 
 	SceGxmPrimitiveType gxm_p;
 	gl_primitive_to_gxm(mode, gxm_p, count);
@@ -521,7 +523,11 @@ void glDrawElements(GLenum mode, GLsizei count, GLenum type, const GLvoid *gl_in
 	// sceGxm doesn't support 8bit indices natively, so we internally convert to 16bit
 	if (type == GL_UNSIGNED_BYTE) {
 		uint16_t *idx16 = gpu_alloc_mapped_temp(count * sizeof(uint16_t));
-		convert_16_to_8bit_indices(idx16, (const uint8_t *)src, count);
+		if (!idx16) {
+			restore_polygon_mode(gxm_p);
+			SET_GL_ERROR(GL_OUT_OF_MEMORY)
+		}
+		fluxExpandU8Indices(idx16, (const uint8_t *)src, count);
 		src = idx16;
 	}
 	

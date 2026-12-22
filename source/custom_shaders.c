@@ -534,6 +534,30 @@ static inline __attribute__((always_inline)) void vertex_layout_setup_ptrs(progr
 		}
 	}
 }
+
+#include "flux_single.inc"
+
+static inline __attribute__((always_inline)) void fluxBindLayout(program *p,
+	vertex_layout_cache_entry *entry, uint32_t first, uint32_t count) {
+	void *ptrs[VERTEX_ATTRIBS_NUM];
+	GLboolean single = !entry->is_packed && fluxSingleStream(p, first, ptrs);
+	if (!single)
+		vertex_layout_setup_ptrs(p, entry->is_packed, first, count, count, ptrs);
+	p->vprog = entry->vprog;
+	fluxVertex(p->vprog);
+	upload_uniforms();
+	if (single) {
+		fluxStream(0, ptrs[0]);
+		return;
+	}
+	for (int i = 0; i < p->attr_num; ++i) {
+		uint8_t a = p->attr_map[i];
+		if (cur_vao->vertex_attrib_state & (1u << a))
+			fluxStream(i, ptrs[entry->is_packed ? 0 : i]);
+		else
+			fluxStream(i, cur_vao->vertex_attrib_value[a]);
+	}
+}
 #endif
 
 // Internal shaders and array
@@ -1263,23 +1287,7 @@ GLboolean _glDrawArrays_CustomShadersIMPL(GLint first, GLsizei count, GLboolean 
 #ifdef HAVE_PROFILING
 		vgl_vcache_stats.layout_hits++;
 #endif
-		void *ptrs[VERTEX_ATTRIBS_NUM];
-		vertex_layout_setup_ptrs(p, layout_entry->is_packed, first, count, count, ptrs);
-		p->vprog = layout_entry->vprog;
-		fluxVertex(p->vprog);
-		upload_uniforms();
-		for (int i = 0; i < p->attr_num; i++) {
-			uint8_t attr_idx = p->attr_map[i];
-			if (cur_vao->vertex_attrib_state & (1 << attr_idx)) {
-				if (layout_entry->is_packed) {
-					fluxStream(i, ptrs[0]);
-				} else {
-					fluxStream(i, ptrs[i]);
-				}
-			} else {
-				fluxStream(i, cur_vao->vertex_attrib_value[attr_idx]);
-			}
-		}
+		fluxBindLayout(p, layout_entry, first, count);
 #ifdef HAVE_PROFILING
 		shaders_draw_profiler_cnt += sceKernelGetProcessTimeLow() - draw_start;
 		shaders_draw_cnt++;
@@ -1566,23 +1574,7 @@ GLboolean _glDrawElements_CustomShadersIMPL(uint16_t *idx_buf, GLsizei count, ui
 #ifdef HAVE_PROFILING
 			vgl_vcache_stats.layout_hits++;
 #endif
-			void *ptrs[VERTEX_ATTRIBS_NUM];
-			vertex_layout_setup_ptrs(p, layout_entry->is_packed, 0, top_idx, top_idx, ptrs);
-			p->vprog = layout_entry->vprog;
-			fluxVertex(p->vprog);
-			upload_uniforms();
-			for (int i = 0; i < p->attr_num; i++) {
-				uint8_t attr_idx = p->attr_map[i];
-				if (cur_vao->vertex_attrib_state & (1 << attr_idx)) {
-					if (layout_entry->is_packed) {
-						fluxStream(i, ptrs[0]);
-					} else {
-						fluxStream(i, ptrs[i]);
-					}
-				} else {
-					fluxStream(i, cur_vao->vertex_attrib_value[attr_idx]);
-				}
-			}
+			fluxBindLayout(p, layout_entry, 0, top_idx);
 #ifdef HAVE_PROFILING
 			shaders_draw_profiler_cnt += sceKernelGetProcessTimeLow() - draw_start;
 			shaders_draw_cnt++;

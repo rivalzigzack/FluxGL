@@ -4,8 +4,17 @@
 #include <stdlib.h>
 #include <stdio.h>
 
-#define RESULT_CSV "ux0:data/fluxgl103.csv"
+#ifdef FLUX_3D
+#define RESULT_CSV "ux0:data/fluxgl104-3d.csv"
+#define RESULT_TITLE "FluxGL 1.0.4  /  3D"
+#define RESULT_COLUMNS "Median us           U8      U16"
+enum { MODE_COUNT = 4, PER_MODE = 2 * SAMPLES };
+#else
+#define RESULT_CSV "ux0:data/fluxgl104.csv"
+#define RESULT_TITLE "FluxGL 1.0.4"
+#define RESULT_COLUMNS "Median us          OFF       ON"
 enum { MODE_COUNT = 18, PER_MODE = 2 * SAMPLES };
+#endif
 static uint32_t times[MODE_COUNT][PER_MODE];
 static unsigned samples[MODE_COUNT], completed, gl_errors;
 static char status_line[48], file_line[48], progress_line[48], timings[4][48];
@@ -22,13 +31,18 @@ static unsigned medianUs(int mode) {
 }
 
 static void formatResults(const char *error, int saved) {
+#ifdef FLUX_3D
+	static const int pairs[][2] = {{0,1},{2,3}};
+	static const char *names[] = {"Client indices", "Buffer indices"};
+#else
 	static const int pairs[][2] = {{7,8}, {11,12}, {14,15}, {16,17}};
 	static const char *names[] = {"Stream cache", "EBO gather", "Uniform cache", "Quad batching"};
+#endif
 	snprintf(status_line, sizeof(status_line), "%s", error ? error :
 	         !saved ? "CSV WRITE FAILED" : gl_errors ? "CHECK GL ERRORS" : "TEST COMPLETE");
-	snprintf(progress_line, sizeof(progress_line), "%u/36 passes    GL errors %u", completed, gl_errors);
+	snprintf(progress_line, sizeof(progress_line), "%u/%u passes    GL errors %u", completed, (unsigned)MODE_COUNT * 2, gl_errors);
 	snprintf(file_line, sizeof(file_line), "%s", saved ? RESULT_CSV : "CSV unavailable or incomplete");
-	for (int i = 0; i < 4; ++i) {
+	for (unsigned i = 0; i < sizeof(pairs) / sizeof(*pairs); ++i) {
 		int a = pairs[i][0], b = pairs[i][1];
 		if (samples[a] == PER_MODE && samples[b] == PER_MODE)
 			snprintf(timings[i], sizeof(timings[i]), "%-15s %6u   %6u", names[i], medianUs(a), medianUs(b));
@@ -53,10 +67,10 @@ static void resultsFrame(void *frame) {
 	const uint32_t mint = 0xffb3d91a, white = 0xfff8f6f0;
 	for (int i = 0; i < 960 * 544; ++i)
 		fb[i] = 0xff1f0d09;
-	lettering(fb, 24, "FluxGL 1.0.3", mint);
+	lettering(fb, 24, RESULT_TITLE, mint);
 	lettering(fb, 68, status_line, white);
 	lettering(fb, 106, progress_line, white);
-	lettering(fb, 164, "Median us          OFF       ON", mint);
+	lettering(fb, 164, RESULT_COLUMNS, mint);
 	for (int i = 0; i < 4; ++i)
 		lettering(fb, 204 + 38 * i, timings[i], white);
 	lettering(fb, 390, file_line, white);
