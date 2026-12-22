@@ -954,11 +954,11 @@ void glBlitNamedFramebuffer(GLuint readFramebuffer, GLuint drawFramebuffer, GLin
 	sceGxmSetBackPolygonMode(gxm_context, SCE_GXM_POLYGON_MODE_TRIANGLE_FILL);
 
 	// Set framebuffer blit shader
-	sceGxmSetVertexProgram(gxm_context, blit_vertex_program_patched);
+	fluxVertex(blit_vertex_program_patched);
 	if (is_fbo_float) {
-		sceGxmSetFragmentProgram(gxm_context, blit_fragment_program_float_patched);
+		fluxFragment(blit_fragment_program_float_patched);
 	} else {
-		sceGxmSetFragmentProgram(gxm_context, blit_fragment_program_patched);
+		fluxFragment(blit_fragment_program_patched);
 	}
 	
 	// Set fragment texture to read framebuffer bound color attachment
@@ -973,7 +973,7 @@ void glBlitNamedFramebuffer(GLuint readFramebuffer, GLuint drawFramebuffer, GLin
 		vglSetTexMinFilter(tex, SCE_GXM_TEXTURE_FILTER_POINT);
 		vglSetTexMipmapCount(tex, 0);
 	}
-	sceGxmSetFragmentTexture(gxm_context, 0, tex);
+	fluxTexture(0, tex);
 	
 	// Set stencil func to keep original data
 	sceGxmSetFrontStencilFunc(gxm_context,

@@ -158,6 +158,46 @@ static inline __attribute__((always_inline)) void convert_16_to_8bit_indices(uin
 	}
 }
 
+// FluxGL 0.2. The caller guarantees constant state and VBO contents until End.
+#include "flux_batch.h"
+static GLboolean batch_enabled;
+static GLboolean recording;
+static GLenum run_mode;
+static GLint run_first[FLUX_SPRITES];
+static GLsizei run_count[FLUX_SPRITES];
+static GLsizei pending;
+static uint16_t *sprite_indices;
+
+static GLboolean canBatchArrays(void);
+
+static void drainRun(void) {
+	if (!pending)
+		return;
+	GLsizei draws = pending;
+	pending = 0;
+	recording = GL_FALSE;
+	if (draws == 1)
+		glDrawArrays(run_mode, run_first[0], run_count[0]);
+	else
+		glMultiDrawArrays(run_mode, run_first, run_count, draws);
+	recording = GL_TRUE;
+}
+
+void vglBeginArrayBatch(void) {
+	THREAD_SAFE()
+	if (recording) {
+		SET_GL_ERROR(GL_INVALID_OPERATION)
+		return;
+	}
+	recording = batch_enabled && canBatchArrays();
+}
+
+void vglEndArrayBatch(void) {
+	THREAD_SAFE()
+	drainRun();
+	recording = GL_FALSE;
+}
+
 void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
 	THREAD_SAFE()
 
@@ -174,6 +214,23 @@ void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
 		SET_GL_ERROR_WITH_VALUE(GL_INVALID_VALUE, count)
 	}
 #endif
+	if (recording) {
+		if (first < 0 || count < 0 || first > INT32_MAX - count) {
+			SET_GL_ERROR(GL_INVALID_VALUE)
+			return;
+		}
+		if (!count)
+			return;
+		if (pending && (mode != run_mode || pending == FLUX_SPRITES))
+			drainRun();
+		if (mode == GL_TRIANGLE_STRIP || mode == GL_TRIANGLES || mode == GL_POINTS ||
+		    mode == GL_LINES || mode == GL_LINE_LOOP || mode == GL_LINE_STRIP) {
+			run_mode = mode;
+			run_first[pending] = first;
+			run_count[pending++] = count;
+			return;
+		}
+	}
 	SceGxmPrimitiveType gxm_p;
 	gl_primitive_to_gxm(mode, gxm_p, count);
 	scene_reset();
@@ -225,13 +282,11 @@ void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
 }
 
 // FluxGL 2026-12-22, LGPL-3.0-or-later
-#include "flux_batch.h"
-
-static GLboolean batch_enabled;
 static VglBatchStats batch_stats;
 
 void vglSetBatching(GLboolean enabled) {
 	THREAD_SAFE()
+	vglEndArrayBatch();
 	batch_enabled = enabled;
 }
 
@@ -260,7 +315,7 @@ static GLboolean canBatchArrays(void) {
 #endif
 }
 
-static void submitBatch(GLenum mode, uint16_t *indices, GLsizei size, GLsizei draws) {
+static void submitBatch(GLenum mode, uint16_t *indices, GLsizei size, GLsizei draws, GLboolean reused) {
 	GLenum output = (mode == GL_LINE_LOOP || mode == GL_LINE_STRIP) ? GL_LINES : mode;
 	SceGxmPrimitiveType primitive;
 	gl_primitive_to_gxm(output, primitive, size);
@@ -270,7 +325,12 @@ static void submitBatch(GLenum mode, uint16_t *indices, GLsizei size, GLsizei dr
 		batch_stats.batches++;
 		batch_stats.source_draws += draws;
 		batch_stats.submitted_draws++;
-		batch_stats.index_bytes += size * sizeof(uint16_t);
+		if (reused) {
+			flux_stats.sprite_batches++;
+			flux_stats.sprite_quads += draws;
+		} else {
+			batch_stats.index_bytes += size * sizeof(uint16_t);
+		}
 	}
 	restore_polygon_mode(primitive);
 }
@@ -301,6 +361,17 @@ void glMultiDrawArrays(GLenum mode, const GLint *first, const GLsizei *count, GL
 	if (batch_enabled && drawcount > 1) {
 		GLboolean eligible = canBatchArrays();
 		if (eligible) {
+			if (fluxSpriteRange(mode, first, count, drawcount)) {
+				if (!sprite_indices) {
+					sprite_indices = vgl_malloc(FLUX_SPRITES * 6 * sizeof(uint16_t), VGL_MEM_RAM);
+					if (sprite_indices)
+						fluxBuildSprites(sprite_indices);
+				}
+				if (sprite_indices) {
+					submitBatch(GL_TRIANGLES, sprite_indices + first[0] / 4 * 6, drawcount * 6, drawcount, GL_TRUE);
+					return;
+				}
+			}
 			GLsizei span = fluxContiguousCount(mode, first, count, drawcount, MAX_IDX_NUMBER);
 			if (span) {
 				glDrawArrays(mode, first[0], span);
@@ -315,7 +386,7 @@ void glMultiDrawArrays(GLenum mode, const GLint *first, const GLsizei *count, GL
 			uint16_t *indices = gpu_alloc_mapped_temp((size * sizeof(uint16_t) + 3u) & ~3u);
 			if (indices) {
 				fluxWriteIndices(indices, mode, first, count, drawcount);
-				submitBatch(mode, indices, size, drawcount);
+				submitBatch(mode, indices, size, drawcount, GL_FALSE);
 				return;
 			}
 		}
@@ -729,7 +800,7 @@ void vglDrawObjects(GLenum mode, GLsizei count) {
 #ifndef TEXTURES_SPEEDHACK
 			texture_slots[tex_unit->tex_id[0]].last_frame = vgl_framecount;
 #endif
-			sceGxmSetFragmentTexture(gxm_context, 0, &texture_slots[tex_unit->tex_id[0]].gxm_tex);
+			fluxTexture(0, &texture_slots[tex_unit->tex_id[0]].gxm_tex);
 			sceGxmSetVertexStream(gxm_context, 1, texture_object);
 			if (ffp_vertex_num_params > 2) {
 				sceGxmSetVertexStream(gxm_context, 2, color_object);

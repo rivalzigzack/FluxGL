@@ -241,6 +241,7 @@ void vglVertexProgramCacheInvalidate(SceGxmShaderPatcherId id) {
 			}
 		}
 	}
+	vglInvalidateBindings();
 	sceGxmShaderPatcherForceUnregisterProgram(gxm_shader_patcher, id);
 }
 

@@ -686,8 +686,8 @@ void glClear(GLbitfield mask) {
 	sceGxmSetFrontPolygonMode(gxm_context, SCE_GXM_POLYGON_MODE_TRIANGLE_FILL);
 	sceGxmSetBackPolygonMode(gxm_context, SCE_GXM_POLYGON_MODE_TRIANGLE_FILL);
 
-	sceGxmSetVertexProgram(gxm_context, clear_vertex_program_patched);
-	sceGxmSetFragmentProgram(gxm_context, is_fbo_float ? clear_fragment_program_float_patched : clear_fragment_program_patched);
+	fluxVertex(clear_vertex_program_patched);
+	fluxFragment(is_fbo_float ? clear_fragment_program_float_patched : clear_fragment_program_patched);
 
 	sceGxmReserveVertexDefaultUniformBuffer(gxm_context, &vbuffer);
 	sceGxmSetUniformDataF(vbuffer, clear_position, 0, 4, &clear_vertices->x);

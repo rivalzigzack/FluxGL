@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// FluxGL 0.2. The worker publishes decoded RGBA8 spans. Only the GL thread uploads.
+#include "shared.h"
+
+enum { QUEUE_SIZE = 16 };
+static VglUpload jobs[QUEUE_SIZE];
+static uint32_t head, tail;
+
+GLboolean vglQueueRGBA8(const VglUpload *job) {
+	if (!job || !job->pixels || job->width <= 0 || job->height <= 0 ||
+	    job->width > GXM_TEX_MAX_SIZE || job->height > GXM_TEX_MAX_SIZE)
+		return GL_FALSE;
+	uint32_t write = __atomic_load_n(&head, __ATOMIC_RELAXED);
+	if (write - __atomic_load_n(&tail, __ATOMIC_ACQUIRE) == QUEUE_SIZE)
+		return GL_FALSE;
+	jobs[write % QUEUE_SIZE] = *job;
+	__atomic_store_n(&head, write + 1, __ATOMIC_RELEASE);
+	return GL_TRUE;
+}
+
+GLboolean vglConsumeRGBA8(uint32_t byte_budget, uint32_t *ticket, GLuint *texture_id) {
+	uint32_t read = __atomic_load_n(&tail, __ATOMIC_RELAXED);
+	if (!ticket || !texture_id || read == __atomic_load_n(&head, __ATOMIC_ACQUIRE))
+		return GL_FALSE;
+	VglUpload job = jobs[read % QUEUE_SIZE];
+	if (4u * job.width * job.height > byte_budget)
+		return GL_FALSE;
+	GLuint id = 0;
+	glGenTextures(1, &id);
+	if (id) {
+		int previous = unpack_row_len;
+		unpack_row_len = 0;
+		glTextureImage2D(id, 0, GL_RGBA, job.width, job.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, job.pixels);
+		unpack_row_len = previous;
+		if (texture_slots[id].status != TEX_VALID || !texture_slots[id].data) {
+			glDeleteTextures(1, &id);
+			id = 0;
+		}
+	}
+	*ticket = job.ticket;
+	*texture_id = id;
+	__atomic_store_n(&tail, read + 1, __ATOMIC_RELEASE);
+	return GL_TRUE;
+}
