@@ -14,6 +14,10 @@ static inline int32_t fluxContiguousCount(uint32_t mode, const int32_t *first,
 	case GL_POINTS: width = 1; break;
 	case GL_LINES: width = 2; break;
 	case GL_TRIANGLES: width = 3; break;
+	case GL_QUADS:
+		width = 4;
+		limit = (limit / 6) * 4; // Static quad table holds six indices per four vertices.
+		break;
 	default: return 0;
 	}
 	int32_t total = 0;
@@ -58,7 +62,7 @@ static inline void fluxBuildSprites(uint16_t *dst) {
 static inline uint32_t fluxOutputMode(uint32_t mode) {
 	if (mode == GL_LINE_LOOP || mode == GL_LINE_STRIP)
 		return GL_LINES;
-	return mode == GL_TRIANGLE_FAN ? GL_TRIANGLES : mode;
+	return (mode == GL_TRIANGLE_FAN || mode == GL_QUADS) ? GL_TRIANGLES : mode;
 }
 
 // Accept one immutable glMultiDrawArrays batch. Zero means use the original path.
@@ -81,6 +85,11 @@ static inline uint32_t fluxIndexCount(uint32_t mode, const int32_t *first,
 			if (n % 2)
 				return 0;
 			total += n;
+			break;
+		case GL_QUADS:
+			if (n % 4)
+				return 0;
+			total += (n / 4) * 6;
 			break;
 		case GL_TRIANGLE_FAN:
 			if (n < 3)
@@ -119,6 +128,18 @@ static inline void fluxWriteIndices(uint16_t *dst, uint32_t mode, const int32_t 
 	for (int32_t i = 0; i < draws; ++i) {
 		uint32_t start = first[i];
 		uint32_t n = count[i];
+		if (mode == GL_QUADS) {
+			// Match vitaGL's default_quads_idx_ptr, including the diagonal.
+			for (uint32_t j = start; j < start + n; j += 4) {
+				dst[lane++] = (uint16_t)j;
+				dst[lane++] = (uint16_t)(j + 1);
+				dst[lane++] = (uint16_t)(j + 3);
+				dst[lane++] = (uint16_t)(j + 1);
+				dst[lane++] = (uint16_t)(j + 2);
+				dst[lane++] = (uint16_t)(j + 3);
+			}
+			continue;
+		}
 		if (mode == GL_TRIANGLE_FAN) {
 			// Each fan has its own pivot. Never bridge two ranges.
 			for (uint32_t j = 1; j + 1 < n; ++j) {

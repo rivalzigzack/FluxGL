@@ -223,7 +223,7 @@ void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
 			return;
 		if (pending && (mode != run_mode || pending == FLUX_SPRITES))
 			drainRun();
-		if (mode == GL_TRIANGLE_FAN || mode == GL_TRIANGLE_STRIP || mode == GL_TRIANGLES || mode == GL_POINTS ||
+		if (mode == GL_QUADS || mode == GL_TRIANGLE_FAN || mode == GL_TRIANGLE_STRIP || mode == GL_TRIANGLES || mode == GL_POINTS ||
 		    mode == GL_LINES || mode == GL_LINE_LOOP || mode == GL_LINE_STRIP) {
 			run_mode = mode;
 			run_first[pending] = first;
@@ -261,6 +261,10 @@ void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
 			break;
 		case GL_LINE_LOOP:
 			ptr = gpu_alloc_mapped_temp(count * 2 * sizeof(uint16_t));
+			if (!ptr) {
+				restore_polygon_mode(gxm_p);
+				SET_GL_ERROR(GL_OUT_OF_MEMORY)
+			}
 			vgl_fast_memcpy(ptr, default_line_strips_idx_ptr, (count - 1) * 2 * sizeof(uint16_t));
 			ptr[(count - 1) * 2] = count - 1;
 			ptr[(count - 1) * 2 + 1] = 0;
@@ -341,27 +345,23 @@ static void submitBatch(GLenum mode, uint16_t *indices, GLsizei size, GLsizei dr
 
 #include "flux_prepared.inc"
 
+#include "flux_ranges.inc"
+
 void glMultiDrawArrays(GLenum mode, const GLint *first, const GLsizei *count, GLsizei drawcount) {
 	THREAD_SAFE()
-
-#ifndef SKIP_ERROR_HANDLING
-	if (drawcount < 0) {
-		SET_GL_ERROR_WITH_VALUE(GL_INVALID_VALUE, drawcount)
+	if (drawcount < 0 || (drawcount && (!first || !count))) {
+		SET_GL_ERROR(GL_INVALID_VALUE)
 	}
-#endif
-
-	if (drawcount <= 0)
+	if (!drawcount)
 		return;
-	if (batch_enabled) {
-		if (!first || !count) {
-			SET_GL_ERROR(GL_INVALID_VALUE)
-			return;
+	GLboolean empty = GL_FALSE;
+	for (GLsizei i = 0; i < drawcount; ++i) {
+		if (!count[i]) {
+			empty = GL_TRUE;
+			continue;
 		}
-		for (GLsizei i = 0; i < drawcount; ++i) {
-			if (count[i] < 0 || first[i] < 0 || first[i] > INT32_MAX - count[i]) {
-				SET_GL_ERROR(GL_INVALID_VALUE)
-				return;
-			}
+		if (count[i] < 0 || first[i] < 0 || first[i] > INT32_MAX - count[i]) {
+			SET_GL_ERROR(GL_INVALID_VALUE)
 		}
 	}
 	if (batch_enabled && drawcount > 1) {
@@ -398,18 +398,10 @@ void glMultiDrawArrays(GLenum mode, const GLint *first, const GLsizei *count, GL
 		}
 		batch_stats.fallbacks++;
 	}
-	// Each loop needs its own closing edge, even for unequal ranges.
-	if (batch_enabled && (mode == GL_LINE_LOOP || mode == GL_LINE_STRIP)) {
-		for (GLsizei i = 0; i < drawcount; ++i) {
-			if (count[i] > MAX_IDX_NUMBER / 2 + 1) {
-				SET_GL_ERROR(GL_INVALID_VALUE)
-				return;
-			}
-		}
-		for (GLsizei i = 0; i < drawcount; ++i) {
-			if (count[i] >= 2)
-				glDrawArrays(mode, first[i], count[i]);
-		}
+	// The shared multi-draw path submits raw vertex counts. Emulated
+	// topologies need an independent conversion for each nonempty range.
+	if (empty || mode == GL_QUADS || mode == GL_LINE_LOOP || mode == GL_LINE_STRIP) {
+		fluxDrawSeparateRanges(mode, first, count, drawcount);
 		return;
 	}
 	scene_reset();
@@ -432,28 +424,8 @@ void glMultiDrawArrays(GLenum mode, const GLint *first, const GLsizei *count, GL
 	SceGxmPrimitiveType gxm_p;
 	gl_primitive_to_gxm(mode, gxm_p, highest_count);
 	
-	uint16_t *idx_ptr;
-	switch (mode) {
-	case GL_QUADS:
-		idx_ptr = default_quads_idx_ptr;
-		highest_count = (highest_count / 2) * 3;
-		break;
-	case GL_LINE_STRIP:
-		idx_ptr = default_line_strips_idx_ptr;
-		highest_count = (highest_count - 1) * 2;
-		break;
-	case GL_LINE_LOOP:
-		idx_ptr = gpu_alloc_mapped_temp(highest_count * 2 * sizeof(uint16_t));
-		vgl_fast_memcpy(idx_ptr, default_line_strips_idx_ptr, (highest_count - 1) * 2 * sizeof(uint16_t));
-		idx_ptr[(highest_count - 1) * 2] = highest_count - 1;
-		idx_ptr[(highest_count - 1) * 2 + 1] = 0;
-		highest_count *= 2;
-		break;
-	default:
-		idx_ptr = default_idx_ptr;
-		break;
-	}
-	
+	uint16_t *idx_ptr = default_idx_ptr;
+
 	if (cur_program != 0) {
 		_glMultiDrawArrays_CustomShadersIMPL(gxm_p, idx_ptr, first, count, lowest, highest, drawcount);
 	} else {

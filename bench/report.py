@@ -3,18 +3,18 @@ import csv
 import sys
 from statistics import median
 
-MODES = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0)
+MODES = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0)
 FIELDS = "pass mode frame submit_us finish_us merged_ranges batches fallbacks sprites skipped_programs skipped_textures index_bytes skipped_streams skipped_uniforms gl_error".split()
 
 
 def read_passes(stream):
     rows = csv.DictReader(stream)
     if rows.fieldnames != FIELDS:
-        raise ValueError("Expected a FluxGL 1.0 CSV header. Check the setup log.")
+        raise ValueError("Expected a FluxGL 1.0.2 CSV header. Check the setup log.")
     results = []
     for p, mode in enumerate(MODES):
         submit, finish = [], []
-        merged = int(mode in (2, 3, 5, 6, 10, 12, 13))
+        merged = int(mode in (2, 3, 5, 6, 10, 12, 13, 17))
         for frame in range(240):
             row = next(rows, None)
             if row and row.get("pass", "").startswith("Frame mismatch"):
@@ -54,7 +54,7 @@ def compare_modes(passes, pair=(9, 10)):
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("Usage: python report.py fluxgl10.csv")
+        sys.exit("Usage: python report.py fluxgl102.csv")
     try:
         with open(sys.argv[1], newline="", encoding="utf-8-sig") as file:
             passes = read_passes(file)
@@ -63,6 +63,6 @@ if __name__ == "__main__":
     print("pass mode submit_med_us submit_p95_us finish_med_us finish_p95_us")
     for result in passes:
         print(*result)
-    for pair in ((9, 10), (11, 12), (12, 13), (14, 15)):
+    for pair in ((9, 10), (11, 12), (12, 13), (14, 15), (16, 17)):
         for line in compare_modes(passes, pair):
             print(line)

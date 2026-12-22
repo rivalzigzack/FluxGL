@@ -2,7 +2,7 @@
 #include "scene.h"
 
 int main(void) {
-	FILE *log = fopen("ux0:data/fluxgl10.csv", "w");
+	FILE *log = fopen("ux0:data/fluxgl102.csv", "w");
 	if (!log)
 		return 1;
 	vglInitExtended(0, 960, 544, 4 << 20, SCE_GXM_MULTISAMPLE_NONE);
@@ -26,10 +26,10 @@ int main(void) {
 	}
 	fprintf(log, "pass,mode,frame,submit_us,finish_us,merged_ranges,batches,fallbacks,sprites,skipped_programs,skipped_textures,index_bytes,skipped_streams,skipped_uniforms,gl_error\n");
 	// Mirrored passes: individual draws, cache only, automatic run, explicit multi-draw.
-	const int modes[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0};
+	const int modes[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0};
 	for (int pass = 0; pass < (int)(sizeof(modes) / sizeof(modes[0])); ++pass) {
 		int mode = modes[pass];
-		vglSetBatching((mode >= 2 && mode <= 6 && mode != 4) || mode >= 10);
+		vglSetBatching((mode >= 2 && mode <= 6 && mode != 4) || (mode >= 10 && mode != 16));
 		vglSetElementCopyBudget(mode == 12 ? 8192 : 0);
 		vglSetBindingCache(mode >= 1);
 		vglSetStreamCache(mode == 8);
@@ -43,7 +43,9 @@ int main(void) {
 			// Exercise a real value change, then restore white before the reference check.
 			float green = frame == -12 ? 0.5f : 1.f;
 			uint32_t start = sceKernelGetProcessTimeLow();
-			if (mode >= 14) {
+			if (mode >= 16) {
+				glMultiDrawArrays(GL_QUADS, fan_first, count, STRIPS);
+			} else if (mode >= 14) {
 				for (int i = 0; i < STRIPS; ++i) {
 					glUniform4f(tint_location, 1.f, green, 1.f, 1.f);
 					glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, element_offsets[i]);
@@ -80,7 +82,7 @@ int main(void) {
 			uint32_t finish = sceKernelGetProcessTimeLow();
 			uint32_t skipped = vglGetSkippedStreams(GL_FALSE);
 			uint32_t uniforms = vglGetSkippedUniforms(GL_FALSE);
-			if (mode >= 14 && frame == -12) {
+			if ((mode == 14 || mode == 15) && frame == -12) {
 				uint8_t pixel[4] = {0};
 				glReadPixels(15, 17, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
 				GLenum err = glGetError();

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
+#define GL_QUADS 0x0007
 #include <assert.h>
 #include <stdio.h>
 #define GL_POINTS 0
@@ -11,6 +12,64 @@
 #include "../source/flux_batch.h"
 
 static uint16_t indices[16385];
+
+typedef int32_t GLint, GLsizei;
+typedef uint32_t GLenum;
+enum { GL_INVALID_VALUE = 1, MAX_IDX_NUMBER = 49152 };
+static int error, calls, offsets[4], lengths[4];
+#define SET_GL_ERROR(e) error = e; return;
+static void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
+	assert(mode <= GL_QUADS && calls < 4);
+	offsets[calls] = first;
+	lengths[calls++] = count;
+}
+#include "../source/flux_ranges.inc"
+
+static void testQuads(void) {
+	int32_t starts[512], sizes[512];
+	for (int i = 0; i < 512; ++i) {
+		starts[i] = 2048 + i * 4;
+		sizes[i] = 4;
+	}
+	assert(fluxContiguousCount(GL_QUADS, starts, sizes, 512, MAX_IDX_NUMBER) == 2048);
+
+	int32_t f[] = {65532, 1, 50, 71}, c[] = {4, 8, 4, 4};
+	const int order[] = {0, 1, 3, 1, 2, 3};
+	assert(fluxOutputMode(GL_QUADS) == GL_TRIANGLES);
+	assert(fluxIndexCount(GL_QUADS, f, c, 4) == 30);
+	indices[30] = 1234;
+	fluxWriteIndices(indices, GL_QUADS, f, c, 4);
+	int k = 0;
+	for (int i = 0; i < 4; ++i)
+		for (int j = 0; j < c[i]; j += 4)
+			for (int t = 0; t < 6; ++t)
+				assert(indices[k++] == f[i] + j + order[t]);
+	assert(k == 30 && indices[k] == 1234);
+	c[1] = 7;
+	assert(!fluxIndexCount(GL_QUADS, f, c, 4));
+	c[2] = 0;
+	fluxDrawSeparateRanges(GL_QUADS, f, c, 4);
+	assert(!error && calls == 3 && offsets[1] == 1 && lengths[1] == 4 && offsets[2] == 71);
+	f[0] = 0;
+	f[1] = 4;
+	c[1] = 32764;
+	assert(fluxContiguousCount(GL_QUADS, f, c, 2, MAX_IDX_NUMBER) == 32768);
+	c[1] += 4;
+	assert(!fluxContiguousCount(GL_QUADS, f, c, 2, MAX_IDX_NUMBER));
+	c[1] += 4;
+	calls = 0;
+	fluxDrawSeparateRanges(GL_QUADS, f, c, 2);
+	assert(error == GL_INVALID_VALUE && !calls);
+	error = 0;
+	c[1] = 7;
+	c[3] = 1;
+	for (int mode = GL_LINE_LOOP; mode <= GL_LINE_STRIP; ++mode) {
+		calls = 0;
+		fluxDrawSeparateRanges(mode, f, c, 4);
+		assert(!error && calls == 2 && lengths[0] == 4 && lengths[1] == 7);
+	}
+	puts("PASS: quad winding, 16-bit boundary, static capacity and separate loop lengths");
+}
 
 static void testRanges(void) {
 	int32_t f[] = {65533, 12, 0}, c[] = {3, 4, 5};
@@ -52,6 +111,7 @@ static void testRanges(void) {
 }
 
 int main(void) {
+	testQuads();
 	testRanges();
 	uint16_t sprites[6 * FLUX_SPRITES];
 	fluxBuildSprites(sprites);

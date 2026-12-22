@@ -9,7 +9,7 @@ typedef struct { void *ptr; int32_t size; int mapped; } vbo;
 static struct TestVAO { uintptr_t index_array_unit; } vao, *cur_vao = &vao;
 #define OFF(x) ((const void *)(uintptr_t)(x))
 enum { GL_POINTS, GL_LINES, GL_LINE_LOOP, GL_LINE_STRIP, GL_TRIANGLES,
-       GL_TRIANGLE_STRIP, GL_TRIANGLE_FAN, FLUX_PREPARED, FLUX_PREPARED32, GL_UNSIGNED_SHORT, GL_UNSIGNED_INT, GL_INVALID_OPERATION };
+       GL_TRIANGLE_STRIP, GL_TRIANGLE_FAN, GL_QUADS, FLUX_PREPARED, FLUX_PREPARED32, GL_UNSIGNED_SHORT, GL_UNSIGNED_INT, GL_INVALID_OPERATION };
 #define GL_TRUE 1
 #define GL_FALSE 0
 #define THREAD_SAFE()

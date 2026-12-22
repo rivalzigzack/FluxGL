@@ -21,8 +21,8 @@ void glBufferData(GLenum target, GLsizei size, const GLvoid *data, GLenum usage)
 	assert(target == GL_ELEMENT_ARRAY_BUFFER && usage == GL_STATIC_DRAW && binding == 8);
 	const uint16_t *idx = data;
 	assert(size == 24 && idx[0] == 4 && idx[11] == 11);
-	assert(idx[3] == (deleted ? 4 : 6));
-	assert(idx[6] == 8 && idx[9] == (deleted ? 8 : 10));
+	assert(idx[3] == (deleted == 2 ? 5 : deleted ? 4 : 6));
+	assert(idx[6] == 8 && idx[9] == (deleted == 2 ? 9 : deleted ? 8 : 10));
 	bytes = size;
 }
 void glGetBufferParameteriv(GLenum target, GLenum name, GLint *out) {
@@ -54,5 +54,10 @@ int main(void) {
 	fluxSgxlDraw(&batch);
 	fluxSgxlDestroy(&batch);
 	assert(binding == 37 && deleted == 2 && calls == 3);
-	puts("PASS: SGXL fans, offset, draw reuse, EBO restore, destruction");
+	assert(fluxSgxlPrepare(&batch, GL_QUADS, first, count, 2));
+	assert(batch.mode == GL_TRIANGLES && batch.indices == 12);
+	fluxSgxlDraw(&batch);
+	fluxSgxlDestroy(&batch);
+	assert(binding == 37 && deleted == 3 && calls == 4);
+	puts("PASS: SGXL quads, fans, offset, draw reuse, EBO restore, destruction");
 }
