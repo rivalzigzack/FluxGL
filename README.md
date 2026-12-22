@@ -1,5 +1,7 @@
 # FluxGL
 
+[Credits and code origins](CREDITS.md) · [Technical guide in Russian](FLUXGL.md)
+
 FluxGL is an experimental fork of [vitaGL](https://github.com/Rinnegatamante/vitaGL) for the PlayStation Vita. The goal is to spend less CPU time sending drawing commands to the GPU while keeping the same picture on screen.
 
 Imagine a game drawing 512 tiles from one texture atlas. The tiles share a shader, a texture and a vertex buffer. If the renderer sends each tile separately, it can end up setting the same state hundreds of times. FluxGL can skip repeated updates, combine compatible draws and reuse an index buffer when the tile order stays the same.
@@ -49,6 +51,6 @@ The script checks that the sampled frames match, then compares median and 95th-p
 
 ## Credits and license
 
-FluxGL builds on the work of Rinnegatamante and the vitaGL contributors. Its batching code also draws on [SGXL](https://github.com/GrapheneCt/sgxl) and [VitaRender](https://github.com/vitarender/Vitarender-public).
+FluxGL builds on the work of [Rinnegatamante](https://github.com/Rinnegatamante) and the vitaGL contributors. Thanks to GrapheneCt for [SGXL](https://github.com/GrapheneCt/sgxl) and to Pathz0rum, xlenore and vitarender for [VitaRender](https://github.com/vitarender/Vitarender-public). See [CREDITS.md](CREDITS.md) for individual contributors, borrowed code and the exact revisions used.
 
 FluxGL changes are licensed under [LGPL-3.0-or-later](COPYING.LESSER). See [COPYING](COPYING), the [VitaRender notice](VITARENDER-UNLICENSE.txt) and the [Russian technical guide](FLUXGL.md) for source credits, build options and API examples.
