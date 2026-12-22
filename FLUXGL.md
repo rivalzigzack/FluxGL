@@ -1,6 +1,8 @@
-# FluxGL 1.0.1 для PS Vita
+# FluxGL 1.0.1-beta для PS Vita
 
 Экспериментальный форк vitaGL. Изменения от 22 декабря 2026 года. Графический бэкенд SceGxm. В архиве есть исходники библиотеки, тесты, приложение и готовая сборка hard-float. Исходные примеры vitaGL доступны в родительском репозитории.
+
+В бета-версии заменён шрифт отладочного интерфейса в source/utils/font_utils.h, обновлён source/debug.c и добавлен tests/font.c. Архив беты содержит исходники FluxGL, две статические библиотеки и исходники тестов. Для сборки контрольной программы отдельно подготовьте соседний каталог vitagl с указанной ниже ревизией.
 
 ## Экран запуска в сборке 1.0.1
 
@@ -31,9 +33,9 @@
 
 ### Сборка пары
 
-В полном архиве рядом с FluxGL находится каталог vitagl с исходниками контрольной ревизии 0346b5fb3c2dbaef4cc8ab55073a4bf8dbdd2c9c, лицензиями, готовой библиотекой и Makefile.win. В этой копии Makefile номер ревизии подставлен явно для Windows GNU Make. Из каталога FluxGL выполните команды ниже.
+Для сравнения используйте исходный vitaGL ревизии 0346b5fb3c2dbaef4cc8ab55073a4bf8dbdd2c9c в соседнем каталоге vitagl. Из каталога FluxGL выполните команды ниже.
 
-    make -C ../vitagl -f Makefile.win -B -j4 HAVE_VERTEX_LAYOUT_CACHE=1 HAVE_SHADER_CACHE=1
+    make -C ../vitagl -B -j4 HAVE_VERTEX_LAYOUT_CACHE=1 HAVE_SHADER_CACHE=1
     make -B -j4 LEGACY_SHARK=1
     make -C bench -B pair
 

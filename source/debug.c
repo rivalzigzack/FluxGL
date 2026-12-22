@@ -57,11 +57,11 @@ void vgl_debugger_set_metrics(int mode) {
 #endif
 
 static void vgl_debugger_draw_character(int character, int x, int y, uint32_t color) {
-	for (int yy = 0; yy < 10; yy++) {
+	for (int yy = 0; yy < FONT_HEIGHT; yy++) {
 		int xDisplacement = x;
 		int yDisplacement = (y + (yy << (DISPLAY_WIDTH >= 720 ? 1 : 0))) * DISPLAY_STRIDE;
 		uint32_t* screenPos = frame_buf + xDisplacement + yDisplacement;
-		uint8_t charPos = font[character * 10 + yy];
+		uint8_t charPos = fluxFontRow(character, yy);
 		if (DISPLAY_WIDTH >= 720) {
 			for (int xx = 7; xx >= 2; xx--) {
 				uint32_t clr = ((charPos >> xx) & 1) ? color : 0x00000000;

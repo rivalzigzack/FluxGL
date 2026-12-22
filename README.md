@@ -8,9 +8,9 @@ Imagine a game drawing 512 tiles from one texture atlas. The tiles share a shade
 
 Whether that saves time depends on the game. If the order changes every frame, copying indices might cost more than it saves. That's why the optimizations are optional and why the project includes a comparison against upstream vitaGL.
 
-**Project status**
+**[1.0.1 beta](https://github.com/rivalzigzack/FluxGL/releases/tag/v1.0.1-beta)**
 
-The library builds with VitaSDK and the host tests pass. Performance and rendering on a physical Vita are still unverified.
+The library builds with VitaSDK and the host tests pass. The beta includes hard-float static libraries and their source. Performance and rendering on a physical Vita are still unverified.
 
 ## Try it in a port
 
