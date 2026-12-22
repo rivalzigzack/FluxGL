@@ -1,4 +1,8 @@
+# FluxGL 2026-12-22 (LGPL-3.0-or-later)
 TARGET          := libvitaGL
+HAVE_VERTEX_LAYOUT_CACHE ?= 1
+HAVE_SHADER_CACHE ?= 1
+VGL_REVISION := fluxgl-0.1
 SOURCES         := source source/utils source/utils/preprocessor
 
 CFILES   := $(foreach dir,$(SOURCES), $(wildcard $(dir)/*.c))
@@ -13,8 +17,12 @@ CC      = $(PREFIX)-gcc
 CXX     = $(PREFIX)-g++
 AR      = $(PREFIX)-gcc-ar
 CFLAGS  = -g -Wl,-q -O3 -ffast-math -mtune=cortex-a9 -mfpu=neon -Wno-incompatible-pointer-types -Wno-stringop-overflow -mfp16-format=ieee \
-	-DVGL_GIT_HASH='"$(shell git rev-parse --short HEAD)"' -Isource
+	-DVGL_GIT_HASH='"$(VGL_REVISION)"' -Isource
 ASFLAGS = $(CFLAGS)
+
+ifeq ($(LEGACY_SHARK),1)
+CFLAGS += -DFLUX_LEGACY_SHARK
+endif
 
 ifeq ($(SOFTFP_ABI),1)
 CFLAGS += -mfloat-abi=softfp -DHAVE_SOFTFP_ABI
@@ -289,6 +297,8 @@ endif
 CXXFLAGS  = $(CFLAGS) -fexceptions -std=gnu++11 -Wno-write-strings
 
 all: $(TARGET).a
+
+source/draw.o: source/flux_batch.h source/vitaGL.h
 
 $(TARGET).a: $(OBJS)
 	$(AR) -rc $@ $^

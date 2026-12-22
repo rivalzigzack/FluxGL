@@ -224,6 +224,57 @@ void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
 	restore_polygon_mode(gxm_p);
 }
 
+// FluxGL 2026-12-22, LGPL-3.0-or-later
+#include "flux_batch.h"
+
+static GLboolean batch_enabled;
+static VglBatchStats batch_stats;
+
+void vglSetBatching(GLboolean enabled) {
+	THREAD_SAFE()
+	batch_enabled = enabled;
+}
+
+void vglGetBatchStats(VglBatchStats *out, GLboolean reset) {
+	THREAD_SAFE()
+	if (out)
+		*out = batch_stats;
+	if (reset)
+		batch_stats = (VglBatchStats){0};
+}
+
+static GLboolean canBatchArrays(void) {
+#ifdef CIRCULAR_POOL_SPEEDHACK
+	// A wrapping single pool can overwrite indices that the GPU still reads.
+	return GL_FALSE;
+#else
+	if (!cur_program || !cur_vao->vertex_attrib_state || no_polygons_mode ||
+	    polygon_mode_front != SCE_GXM_POLYGON_MODE_TRIANGLE_FILL ||
+	    polygon_mode_back != SCE_GXM_POLYGON_MODE_TRIANGLE_FILL)
+		return GL_FALSE;
+	for (unsigned i = 0; i < VERTEX_ATTRIBS_NUM; ++i) {
+		if ((cur_vao->vertex_attrib_state & (1u << i)) && !cur_vao->vertex_attrib_vbo[i])
+			return GL_FALSE;
+	}
+	return GL_TRUE;
+#endif
+}
+
+static void submitBatch(GLenum mode, uint16_t *indices, GLsizei size, GLsizei draws) {
+	GLenum output = (mode == GL_LINE_LOOP || mode == GL_LINE_STRIP) ? GL_LINES : mode;
+	SceGxmPrimitiveType primitive;
+	gl_primitive_to_gxm(output, primitive, size);
+	scene_reset();
+	if (_glDrawElements_CustomShadersIMPL(indices, size, 0, 0, SCE_GXM_INDEX_SOURCE_INDEX_16BIT)) {
+		sceGxmDraw(gxm_context, primitive, SCE_GXM_INDEX_FORMAT_U16, indices, size);
+		batch_stats.batches++;
+		batch_stats.source_draws += draws;
+		batch_stats.submitted_draws++;
+		batch_stats.index_bytes += size * sizeof(uint16_t);
+	}
+	restore_polygon_mode(primitive);
+}
+
 void glMultiDrawArrays(GLenum mode, const GLint *first, const GLsizei *count, GLsizei drawcount) {
 	THREAD_SAFE()
 
@@ -233,8 +284,59 @@ void glMultiDrawArrays(GLenum mode, const GLint *first, const GLsizei *count, GL
 	}
 #endif
 
+	if (drawcount <= 0)
+		return;
+	if (batch_enabled) {
+		if (!first || !count) {
+			SET_GL_ERROR(GL_INVALID_VALUE)
+			return;
+		}
+		for (GLsizei i = 0; i < drawcount; ++i) {
+			if (count[i] < 0 || first[i] < 0 || first[i] > INT32_MAX - count[i]) {
+				SET_GL_ERROR(GL_INVALID_VALUE)
+				return;
+			}
+		}
+	}
+	if (batch_enabled && drawcount > 1) {
+		GLboolean eligible = canBatchArrays();
+		if (eligible) {
+			GLsizei span = fluxContiguousCount(mode, first, count, drawcount, MAX_IDX_NUMBER);
+			if (span) {
+				glDrawArrays(mode, first[0], span);
+				batch_stats.batches++;
+				batch_stats.source_draws += drawcount;
+				batch_stats.submitted_draws++;
+				return;
+			}
+		}
+		uint32_t size = eligible ? fluxIndexCount(mode, first, count, drawcount) : 0;
+		if (size) {
+			uint16_t *indices = gpu_alloc_mapped_temp((size * sizeof(uint16_t) + 3u) & ~3u);
+			if (indices) {
+				fluxWriteIndices(indices, mode, first, count, drawcount);
+				submitBatch(mode, indices, size, drawcount);
+				return;
+			}
+		}
+		batch_stats.fallbacks++;
+	}
+	// Each loop needs its own closing edge, even for unequal ranges.
+	if (batch_enabled && (mode == GL_LINE_LOOP || mode == GL_LINE_STRIP)) {
+		for (GLsizei i = 0; i < drawcount; ++i) {
+			if (count[i] > MAX_IDX_NUMBER / 2 + 1) {
+				SET_GL_ERROR(GL_INVALID_VALUE)
+				return;
+			}
+		}
+		for (GLsizei i = 0; i < drawcount; ++i) {
+			if (count[i] >= 2)
+				glDrawArrays(mode, first[i], count[i]);
+		}
+		return;
+	}
 	scene_reset();
-	
+
 	GLint lowest = 0x7FFFFFFF;
 	GLsizei highest = 0, highest_count = 0;
 	for (int i = 0; i < drawcount; i++) {

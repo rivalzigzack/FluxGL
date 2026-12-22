@@ -1,0 +1,8 @@
+# FluxGL synthetic benchmark. SPDX-License-Identifier: LGPL-3.0-or-later
+LIBS = -lstdc++ -lc -lSceCommonDialog_stub -lm -lSceGxm_stub -lSceDisplay_stub -lSceAppMgr_stub -lmathneon -lvitashark -lSceCtrl_stub -lSceShaccCgExt -ltaihen_stub -lSceShaccCg_stub -lSceKernelDmacMgr_stub
+fluxgl.vpk: main.c ../libvitaGL.a ../source/vitaGL.h
+	arm-vita-eabi-gcc -O2 -Wl,-q -I../source main.c ../libvitaGL.a $(LDFLAGS) $(LIBS) -o fluxgl.elf
+	vita-elf-create fluxgl.elf fluxgl.velf
+	vita-make-fself fluxgl.velf eboot.bin
+	vita-mksfoex -s TITLE_ID=FLUX00001 "FluxGL Bench" param.sfo
+	vita-pack-vpk -s param.sfo -b eboot.bin $@

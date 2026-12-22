@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+#include <vitasdk.h>
+#include <vitaGL.h>
+#include <stdio.h>
+
+enum { STRIPS = 512, WARMUP = 60, SAMPLES = 240 };
+static GLint first[STRIPS];
+static GLsizei count[STRIPS];
+static float vertices[STRIPS][8];
+
+static GLuint compile(GLenum type, const char *source, FILE *log) {
+	GLuint shader = glCreateShader(type);
+	glShaderSource(shader, 1, &source, NULL);
+	glCompileShader(shader);
+	GLint ok = 0;
+	glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+	if (!ok) {
+		char error[1024] = {0};
+		glGetShaderInfoLog(shader, sizeof(error), NULL, error);
+		fprintf(log, "Shader error: %s\n", error);
+		return 0;
+	}
+	return shader;
+}
+
+static int setup(FILE *log) {
+	GLuint vs = compile(GL_CG_VERTEX_SHADER_EXT,
+		"float4 main(float2 pos) : POSITION { return float4(pos, 0.0, 1.0); }", log);
+	GLuint fs = compile(GL_CG_FRAGMENT_SHADER_EXT,
+		"float4 main() : COLOR { return float4(0.1, 0.85, 0.7, 1.0); }", log);
+	if (!vs || !fs)
+		return 0;
+	GLuint program = glCreateProgram();
+	glAttachShader(program, vs);
+	glAttachShader(program, fs);
+	glBindAttribLocation(program, 0, "pos");
+	glLinkProgram(program);
+	GLint linked = 0;
+	glGetProgramiv(program, GL_LINK_STATUS, &linked);
+	if (!linked) {
+		fprintf(log, "Program link failed\n");
+		return 0;
+	}
+	glUseProgram(program);
+	for (int i = 0; i < STRIPS; ++i) {
+		float x = (i % 32 + 0.1f) / 16.f - 1.f;
+		float y = (i / 32 + 0.1f) / 8.f - 1.f;
+		for (int j = 0; j < 4; ++j) {
+			vertices[i][2*j] = x + (j & 1) * 0.05f;
+			vertices[i][2*j+1] = y + (j >> 1) * 0.10f;
+		}
+		first[i] = i * 4;
+		count[i] = 4;
+	}
+	GLuint vbo;
+	glGenBuffers(1, &vbo);
+	glBindBuffer(GL_ARRAY_BUFFER, vbo);
+	glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), 0);
+	glEnableVertexAttribArray(0);
+	return glGetError() == GL_NO_ERROR;
+}
+
+int main(void) {
+	FILE *log = fopen("ux0:data/fluxgl.csv", "w");
+	if (!log)
+		return 1;
+	vglInitExtended(0, 960, 544, 4 << 20, SCE_GXM_MULTISAMPLE_NONE);
+	vglWaitVblankStart(GL_FALSE);
+	glViewport(0, 0, 960, 544);
+	glClearColor(0.035f, 0.05f, 0.12f, 1.f);
+	if (!setup(log)) {
+		fprintf(log, "Setup failed\n");
+		fclose(log);
+		return 2;
+	}
+	fprintf(log, "pass,batch,frame,submit_us,finish_us,merged_ranges,batches,fallbacks,gl_error\n");
+	for (int pass = 0; pass < 4; ++pass) {
+		int enabled = pass == 1 || pass == 2;
+		vglSetBatching(enabled);
+		for (int frame = -WARMUP; frame < SAMPLES; ++frame) {
+			vglGetBatchStats(NULL, GL_TRUE);
+			glClear(GL_COLOR_BUFFER_BIT);
+			uint32_t start = sceKernelGetProcessTimeLow();
+			glMultiDrawArrays(GL_TRIANGLE_STRIP, first, count, STRIPS);
+			uint32_t submit = sceKernelGetProcessTimeLow();
+			glFinish();
+			uint32_t finish = sceKernelGetProcessTimeLow();
+			VglBatchStats stats;
+			vglGetBatchStats(&stats, GL_FALSE);
+			GLenum error = glGetError();
+			vglSwapBuffers(GL_FALSE);
+			if (frame >= 0)
+				fprintf(log, "%d,%d,%d,%u,%u,%u,%u,%u,%u\n", pass, enabled, frame,
+					(unsigned)(submit-start), (unsigned)(finish-start), (unsigned)stats.source_draws,
+					(unsigned)stats.batches, (unsigned)stats.fallbacks, (unsigned)error);
+		}
+		fflush(log);
+	}
+	fclose(log);
+	return 0;
+}
