@@ -5,7 +5,7 @@ fluxgl.vpk: Makefile $(UI) main.c scene.h ../libvitaGL.a ../source/vitaGL.h
 	arm-vita-eabi-gcc -O2 -Wl,-q -I../source main.c ../libvitaGL.a $(LDFLAGS) $(LIBS) -o fluxgl.elf
 	vita-elf-create fluxgl.elf fluxgl.velf
 	vita-make-fself fluxgl.velf eboot.bin
-	vita-mksfoex -s TITLE_ID=FLUX00010 "FluxGL 1.0 Bench" param.sfo
+	vita-mksfoex -s TITLE_ID=FLUX00010 "FluxGL 1.0.1 Bench" param.sfo
 	vita-pack-vpk -s param.sfo -b eboot.bin -a ui/icon0.png=sce_sys/icon0.png $(foreach f,bg.png startup.png template.xml,-a ui/$(f)=sce_sys/livearea/contents/$(f)) $@
 
 STOCK ?= ../../vitagl

@@ -2,7 +2,9 @@
 TARGET          := libvitaGL
 HAVE_VERTEX_LAYOUT_CACHE ?= 1
 HAVE_SHADER_CACHE ?= 1
-VGL_REVISION := fluxgl-1.0
+NO_SPLASHSCREEN ?= 1
+# Only used when the upstream splash is explicitly enabled.
+VGL_REVISION ?=
 SOURCES         := source source/utils source/utils/preprocessor
 
 CFILES   := $(foreach dir,$(SOURCES), $(wildcard $(dir)/*.c))

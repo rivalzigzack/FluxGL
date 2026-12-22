@@ -6274,7 +6274,13 @@ int splashscreen_thread(unsigned int args, void *arg) {
 	const char *commit_hash = "#" VGL_GIT_HASH;
 	vector4f hash_quads[9 * 35];
 	int hash_quad_count = 0;
-	for (int i = 0; i < 8; i++) {
+	// FluxGL: draw only an explicitly supplied seven-digit hex revision.
+	int show_hash = sizeof(VGL_GIT_HASH) == 8;
+	for (int i = 1; show_hash && i < 8; ++i) {
+		char c = commit_hash[i];
+		show_hash = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+	}
+	for (int i = 0; show_hash && i < 8; i++) {
 		int glyph;
 		switch (commit_hash[i]) {
 		case '#':
