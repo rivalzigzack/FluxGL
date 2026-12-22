@@ -10,7 +10,7 @@ static float vertices[2 * STRIPS][8];
 static GLint fan_first[STRIPS];
 static uint16_t elements[STRIPS][6];
 static GLsizei element_counts[STRIPS];
-static const GLvoid *element_offsets[STRIPS];
+static const GLvoid *element_offsets[STRIPS], *sparse_offsets[STRIPS];
 
 // One untimed warmup frame per pass. Compare all pixels against pass zero.
 static int checkFrame(int pass, FILE *log) {
@@ -107,6 +107,7 @@ static int setup(FILE *log) {
 		first[i] = i * 4;
 		count[i] = 4;
 		element_counts[i] = 6;
+		sparse_offsets[i] = (const void *)(uintptr_t)((STRIPS - 1 - i) * sizeof(elements[0]));
 		element_offsets[i] = (const void *)(uintptr_t)(i * sizeof(elements[0]));
 		const int order[] = {0, 1, 2, 2, 1, 3};
 		for (int j = 0; j < 6; ++j)
@@ -126,7 +127,7 @@ static int setup(FILE *log) {
 }
 
 int main(void) {
-	FILE *log = fopen("ux0:data/fluxgl06.csv", "w");
+	FILE *log = fopen("ux0:data/fluxgl07.csv", "w");
 	if (!log)
 		return 1;
 	vglInitExtended(0, 960, 544, 4 << 20, SCE_GXM_MULTISAMPLE_NONE);
@@ -146,10 +147,11 @@ int main(void) {
 	}
 	fprintf(log, "pass,mode,frame,submit_us,finish_us,merged_ranges,batches,fallbacks,sprites,skipped_programs,skipped_textures,index_bytes,skipped_streams,gl_error\n");
 	// Mirrored passes: individual draws, cache only, automatic run, explicit multi-draw.
-	const int modes[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0};
+	const int modes[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0};
 	for (int pass = 0; pass < (int)(sizeof(modes) / sizeof(modes[0])); ++pass) {
 		int mode = modes[pass];
-		vglSetBatching((mode >= 2 && mode <= 6 && mode != 4) || mode == 10);
+		vglSetBatching((mode >= 2 && mode <= 6 && mode != 4) || mode >= 10);
+		vglSetElementCopyBudget(mode == 12 ? 8192 : 0);
 		vglSetBindingCache(mode >= 1);
 		vglSetStreamCache(mode == 8);
 		for (int frame = -WARMUP; frame < SAMPLES; ++frame) {
@@ -158,7 +160,9 @@ int main(void) {
 			vglGetFluxStats(NULL, GL_TRUE);
 			glClear(GL_COLOR_BUFFER_BIT);
 			uint32_t start = sceKernelGetProcessTimeLow();
-			if (mode >= 9) {
+			if (mode >= 11) {
+				glMultiDrawElements(GL_TRIANGLES, element_counts, GL_UNSIGNED_SHORT, sparse_offsets, STRIPS);
+			} else if (mode >= 9) {
 				glMultiDrawElements(GL_TRIANGLES, element_counts, GL_UNSIGNED_SHORT, element_offsets, STRIPS);
 			} else if (mode >= 7) {
 				for (int i = 0; i < STRIPS; ++i)

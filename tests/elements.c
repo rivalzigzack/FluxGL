@@ -23,10 +23,32 @@ static void glDrawElements(GLenum mode, GLsizei n, GLenum type, const void *offs
 	starts[calls] = (uintptr_t)offset;
 	sizes[calls++] = n;
 }
+#define THREAD_SAFE()
+enum { FLUX_TEMP, FLUX_TEMP32 };
+static _Alignas(4) uint8_t pool[32768];
+static uint8_t *circular_data_pool_ptr[1], *circular_data_pool_limit[1];
+static int vgl_circular_idx, gathered;
+static unsigned saved_count, saved_width;
+static uint8_t captured[32768];
+static uint8_t *vgl_reserve_data_pool(uint32_t n) {
+	uint8_t *p = circular_data_pool_ptr[0];
+	assert(p + n <= circular_data_pool_limit[0]);
+	circular_data_pool_ptr[0] += n;
+	return p;
+}
+static void submitBatch(GLenum mode, uint16_t *idx, GLsizei n, GLsizei ranges, int source) {
+	assert(mode <= GL_TRIANGLES && ranges > 1 && ((uintptr_t)idx % 4) == 0);
+	saved_width = source == FLUX_TEMP32 ? 4 : 2;
+	saved_count = n;
+	memcpy(captured, idx, n * saved_width);
+	gathered++;
+}
 #include "../source/flux_elements.inc"
 
 static void reset(void) {
-	error = calls = 0;
+	error = calls = gathered = 0;
+	circular_data_pool_ptr[0] = pool;
+	circular_data_pool_limit[0] = pool + sizeof(pool);
 	memset(&batch_stats, 0, sizeof(batch_stats));
 }
 
@@ -36,7 +58,93 @@ static unsigned pick(unsigned bound) {
 	return (seed >> 8) % bound;
 }
 
+static void testBenchmark(void) {
+	uint16_t src[512][6];
+	const void *offsets[512];
+	GLsizei counts[512];
+	const unsigned order[] = {0, 1, 2, 2, 1, 3};
+	for (int i = 0; i < 512; i++) {
+		for (int j = 0; j < 6; j++)
+			src[i][j] = 4*i + order[j];
+		offsets[i] = OFFSET((511-i) * sizeof(src[0]));
+		counts[i] = 6;
+	}
+	vbo b = {src, sizeof(src), 0};
+	reset();
+	vglSetElementCopyBudget(0);
+	fluxDrawElementsRuns(&b, GL_TRIANGLES, counts, GL_UNSIGNED_SHORT, offsets, 512);
+	assert(!error && !gathered && calls == 512 && batch_stats.fallbacks == 1);
+	reset();
+	vglSetElementCopyBudget(8192);
+	fluxDrawElementsRuns(&b, GL_TRIANGLES, counts, GL_UNSIGNED_SHORT, offsets, 512);
+	assert(!error && !calls && gathered == 1 && saved_count == 3072 && saved_width == 2);
+	assert(circular_data_pool_ptr[0] == pool + 6144);
+	for (int i = 0; i < 512; ++i)
+		assert(!memcmp(captured + i * sizeof(src[0]), src[511-i], sizeof(src[0])));
+	puts("PASS: mirrored benchmark, 512 -> 1 submissions, all 3072 indices verified");
+}
+
+static void testGather(void) {
+	uint32_t src[8192];
+	for (unsigned i = 0; i < 8192; ++i)
+		src[i] = 0x10000u + i;
+	vbo b = {src, sizeof(src), 0};
+	GLsizei n[] = {3,0,3,3};
+	const void *off[] = {OFFSET(24), OFFSET(UINTPTR_MAX), OFFSET(0), OFFSET(24)};
+	reset();
+	vglSetElementCopyBudget(36);
+	fluxDrawElementsRuns(&b, GL_TRIANGLES, n, GL_UNSIGNED_INT, off, 4);
+	assert(gathered == 1 && !calls && !error && saved_width == 4 && saved_count == 9);
+	assert(!memcmp(captured, src+6, 12) && !memcmp(captured+12, src, 12));
+	assert(!memcmp(captured+24, src+6, 12));
+	reset();
+	vglSetElementCopyBudget(35);
+	fluxDrawElementsRuns(&b, GL_TRIANGLES, n, GL_UNSIGNED_INT, off, 4);
+	assert(!gathered && calls == 3 && circular_data_pool_ptr[0] == pool);
+	reset();
+	vglSetElementCopyBudget(UINT32_MAX);
+	assert(element_copy_budget == 32768);
+	circular_data_pool_ptr[0] = pool + 1;
+	fluxDrawElementsRuns(&b, GL_TRIANGLES, n, GL_UNSIGNED_SHORT, off, 4);
+	assert(gathered == 1 && saved_width == 2 && saved_count == 9);
+	assert(circular_data_pool_ptr[0] == pool + 24);
+	assert(!memcmp(captured, src+6, 6) && !memcmp(captured+6, src, 6));
+	reset();
+	circular_data_pool_limit[0] = pool + 19;
+	fluxDrawElementsRuns(&b, GL_TRIANGLES, n, GL_UNSIGNED_SHORT, off, 4);
+	assert(!gathered && calls == 3 && circular_data_pool_ptr[0] == pool);
+	reset();
+	n[0] = 2;
+	fluxDrawElementsRuns(&b, GL_TRIANGLES, n, GL_UNSIGNED_SHORT, off, 4);
+	assert(!gathered && calls == 3);
+	reset();
+	n[0] = 3;
+	off[3] = OFFSET(sizeof(src));
+	fluxDrawElementsRuns(&b, GL_TRIANGLES, n, GL_UNSIGNED_SHORT, off, 4);
+	assert(!calls && !gathered && error == GL_INVALID_OPERATION);
+	reset();
+	off[0] = OFFSET(0);
+	off[2] = OFFSET(6);
+	off[3] = OFFSET(12);
+	fluxDrawElementsRuns(&b, GL_TRIANGLES, n, GL_UNSIGNED_SHORT, off, 4);
+	assert(!gathered && calls == 1 && sizes[0] == 9);
+	reset();
+	n[0] = n[2] = 4096;
+	off[0] = OFFSET(16384);
+	off[2] = OFFSET(0);
+	fluxDrawElementsRuns(&b, GL_POINTS, n, GL_UNSIGNED_INT, off, 3);
+	assert(gathered && saved_count == 8192 && circular_data_pool_ptr[0] == pool + 32768);
+	reset();
+	fluxDrawElementsRuns(&b, GL_POINTS, n, GL_UNSIGNED_INT, off, 4);
+	assert(!gathered && calls == 3);
+	vglSetElementCopyBudget(0);
+	reset();
+	puts("PASS: scattered U16/U32, repeated offsets, byte caps, alignment and fallback");
+}
+
 int main(void) {
+	testBenchmark();
+	testGather();
 	vbo buffer = {&buffer, 1024*1024, 0};
 	GLsizei counts[512];
 	const void *offsets[512];

@@ -9,14 +9,14 @@ check = report["read_passes"]
 lines = [",".join(report["FIELDS"])]
 for p, mode in enumerate(report["MODES"]):
     for frame in range(240):
-        b = int(mode in (2, 3, 5, 6, 10))
-        row = [p, mode, frame, frame, frame + 1, 512*b, b, 0,
-               512 if mode in (2, 3) else 0, 0, 0, 6144 if mode == 5 else 0,
+        b = int(mode in (2, 3, 5, 6, 10, 12))
+        row = [p, mode, frame, frame, frame + 1, 512*b, b, int(mode == 11),
+               512 if mode in (2, 3) else 0, 0, 0, 6144 if mode in (5, 12) else 0,
                511 if mode == 8 else 0, 0]
         lines.append(",".join(map(str, row)))
 data = "\n".join(lines)
 result = check(io.StringIO(data))
-assert len(result) == 22 and result[0][2:] == (119.5, 227, 120.5, 228)
+assert len(result) == 26 and result[0][2:] == (119.5, 227, 120.5, 228)
 for bad, expected in [(data[:-90], "Incomplete"),
                       (data.replace(",511,0", ",510,0", 1), "skipped_streams"),
                       (lines[0] + "\nFrame mismatch pass=0", "Frame mismatch"),
@@ -30,7 +30,8 @@ for bad, expected in [(data[:-90], "Incomplete"),
 compare = report["compare_ebo"]
 pairs = [(9, 9, 100, 0, 200), (10, 10, 60, 0, 240),
          (11, 10, 40, 0, 200), (12, 9, 100, 0, 200)]
+assert len(list(compare(result, (11, 12)))) == 2
 submit, finish = compare(pairs)
 assert "+50.00%" in submit and "-10.00%" in finish
 assert "n/a" in next(compare([(0, 9, 0, 0, 0), (1, 10, 1, 1, 1)]))
-print("PASS: 5280 simulated frames, percentiles and four error cases")
+print("PASS: 6240 simulated frames, percentiles and four error cases")

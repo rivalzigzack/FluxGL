@@ -3,18 +3,18 @@ import csv
 import sys
 from statistics import median
 
-MODES = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0)
+MODES = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0)
 FIELDS = "pass mode frame submit_us finish_us merged_ranges batches fallbacks sprites skipped_programs skipped_textures index_bytes skipped_streams gl_error".split()
 
 
 def read_passes(stream):
     rows = csv.DictReader(stream)
     if rows.fieldnames != FIELDS:
-        raise ValueError("Expected a FluxGL 0.6 CSV header. Check the setup log.")
+        raise ValueError("Expected a FluxGL 0.7 CSV header. Check the setup log.")
     results = []
     for p, mode in enumerate(MODES):
         submit, finish = [], []
-        merged = int(mode in (2, 3, 5, 6, 10))
+        merged = int(mode in (2, 3, 5, 6, 10, 12))
         for frame in range(240):
             row = next(rows, None)
             if row and row.get("pass", "").startswith("Frame mismatch"):
@@ -22,10 +22,10 @@ def read_passes(stream):
             if not row or None in row or None in row.values():
                 raise ValueError(f"Incomplete data at pass {p}, frame {frame}")
             r = {k: int(v) for k, v in row.items()}
-            expected = dict(mode=mode, frame=frame, gl_error=0, fallbacks=0,
+            expected = dict(mode=mode, frame=frame, gl_error=0, fallbacks=int(mode == 11),
                             batches=merged, merged_ranges=512 * merged,
                             sprites=512 if mode in (2, 3) else 0,
-                            index_bytes=6144 if mode == 5 else 0,
+                            index_bytes=6144 if mode in (5, 12) else 0,
                             skipped_streams=511 if mode == 8 else 0)
             expected["pass"] = p
             for key, value in expected.items():
@@ -42,18 +42,18 @@ def read_passes(stream):
     return results
 
 
-def compare_ebo(passes):
+def compare_ebo(passes, pair=(9, 10)):
     """Compare medians of both mirrored passes. Negative savings mean a regression."""
     for column, metric in ((2, "submit_us"), (4, "finish_us")):
         before, after = (median(row[column] for row in passes if row[1] == mode)
-                         for mode in (9, 10))
+                         for mode in pair)
         percent = f"{100 * (before - after) / before:+.2f}%" if before else "n/a"
-        yield f"{metric} mode 9 -> 10: {before:g} -> {after:g} us, savings {percent}"
+        yield f"{metric} mode {pair[0]} -> {pair[1]}: {before:g} -> {after:g} us, savings {percent}"
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("Usage: python report.py fluxgl06.csv")
+        sys.exit("Usage: python report.py fluxgl07.csv")
     try:
         with open(sys.argv[1], newline="", encoding="utf-8-sig") as file:
             passes = read_passes(file)
@@ -62,5 +62,6 @@ if __name__ == "__main__":
     print("pass mode submit_med_us submit_p95_us finish_med_us finish_p95_us")
     for result in passes:
         print(*result)
-    for line in compare_ebo(passes):
-        print(line)
+    for pair in ((9, 10), (11, 12)):
+        for line in compare_ebo(passes, pair):
+            print(line)
