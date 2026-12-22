@@ -105,12 +105,29 @@ static inline __attribute__((always_inline)) void *gpu_alloc_mapped_aligned_for_
 	return res;
 }
 
+// FluxGL 0.2. Prefer RAM under VRAM pressure, retaining VRAM as a last resort.
+static uint32_t vram_reserve;
+void vglSetVramReserve(uint32_t bytes) {
+	THREAD_SAFE()
+	vram_reserve = bytes;
+}
+
 static inline __attribute__((always_inline)) void *gpu_alloc_mapped_aligned_for_gpu_inner(size_t alignment, size_t size) {
 	void *res;
-	vgl_alloc_attempt(alignment, size, VGL_MEM_VRAM)
+	GLboolean defer_vram = GL_FALSE;
+	if (vram_reserve) {
+		size_t available = vgl_mem_get_free_space(VGL_MEM_VRAM);
+		defer_vram = size > available || available - size < vram_reserve;
+	}
+	if (!defer_vram) {
+		vgl_alloc_attempt(alignment, size, VGL_MEM_VRAM)
+	}
 	vgl_alloc_attempt(alignment, size, VGL_MEM_RAM)
 	vgl_alloc_attempt(alignment, size, VGL_MEM_PHYCONT)
 	vgl_alloc_attempt(alignment, size, VGL_MEM_BUDGET)
+	if (defer_vram) {
+		vgl_alloc_attempt(alignment, size, VGL_MEM_VRAM)
+	}
 	if (use_extra_mem) {
 		res = vgl_memalign(alignment, size, VGL_MEM_EXTERNAL);
 	}

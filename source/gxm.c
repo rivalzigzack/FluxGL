@@ -628,6 +628,7 @@ void scene_reset(void) {
 	scene_not_flushed = GL_TRUE;
 	
 	if (in_use_framebuffer != active_write_fb || needs_scene_reset || dirty_framebuffer || dirty_query) {
+		vglInvalidateBindings();
 		dirty_framebuffer = GL_FALSE;
 		dirty_query = GL_FALSE;
 		needs_scene_reset = GL_FALSE;

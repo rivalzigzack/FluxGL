@@ -27,7 +27,7 @@ static int setup(FILE *log) {
 	GLuint vs = compile(GL_CG_VERTEX_SHADER_EXT,
 		"float4 main(float2 pos) : POSITION { return float4(pos, 0.0, 1.0); }", log);
 	GLuint fs = compile(GL_CG_FRAGMENT_SHADER_EXT,
-		"float4 main() : COLOR { return float4(0.1, 0.85, 0.7, 1.0); }", log);
+		"float4 main(uniform sampler2D atlas) : COLOR { return tex2D(atlas, float2(0.5, 0.5)); }", log);
 	if (!vs || !fs)
 		return 0;
 	GLuint program = glCreateProgram();
@@ -42,6 +42,24 @@ static int setup(FILE *log) {
 		return 0;
 	}
 	glUseProgram(program);
+	static uint8_t tile[8 * 8][4];
+	for (int i = 0; i < 64; ++i) {
+		tile[i][0] = 26;
+		tile[i][1] = 217;
+		tile[i][2] = 179;
+		tile[i][3] = 255;
+	}
+	VglUpload upload = {1, 8, 8, tile};
+	uint32_t ticket;
+	GLuint atlas;
+	if (!vglQueueRGBA8(&upload) || !vglConsumeRGBA8(sizeof(tile), &ticket, &atlas) ||
+	    ticket != 1 || !atlas) {
+		fprintf(log, "Texture upload failed\n");
+		return 0;
+	}
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, atlas);
+	glUniform1i(glGetUniformLocation(program, "atlas"), 0);
 	for (int i = 0; i < STRIPS; ++i) {
 		float x = (i % 32 + 0.1f) / 16.f - 1.f;
 		float y = (i / 32 + 0.1f) / 8.f - 1.f;
@@ -62,7 +80,7 @@ static int setup(FILE *log) {
 }
 
 int main(void) {
-	FILE *log = fopen("ux0:data/fluxgl.csv", "w");
+	FILE *log = fopen("ux0:data/fluxgl02.csv", "w");
 	if (!log)
 		return 1;
 	vglInitExtended(0, 960, 544, 4 << 20, SCE_GXM_MULTISAMPLE_NONE);
@@ -74,26 +92,43 @@ int main(void) {
 		fclose(log);
 		return 2;
 	}
-	fprintf(log, "pass,batch,frame,submit_us,finish_us,merged_ranges,batches,fallbacks,gl_error\n");
-	for (int pass = 0; pass < 4; ++pass) {
-		int enabled = pass == 1 || pass == 2;
-		vglSetBatching(enabled);
+	fprintf(log, "pass,mode,frame,submit_us,finish_us,merged_ranges,batches,fallbacks,sprites,skipped_programs,skipped_textures,index_bytes,gl_error\n");
+	// Mirrored passes: individual draws, cache only, automatic run, explicit multi-draw.
+	const int modes[] = {0, 1, 2, 3, 3, 2, 1, 0};
+	for (int pass = 0; pass < 8; ++pass) {
+		int mode = modes[pass];
+		vglSetBatching(mode >= 2);
+		vglSetBindingCache(mode >= 1);
 		for (int frame = -WARMUP; frame < SAMPLES; ++frame) {
 			vglGetBatchStats(NULL, GL_TRUE);
+			vglGetFluxStats(NULL, GL_TRUE);
 			glClear(GL_COLOR_BUFFER_BIT);
 			uint32_t start = sceKernelGetProcessTimeLow();
-			glMultiDrawArrays(GL_TRIANGLE_STRIP, first, count, STRIPS);
+			if (mode == 3) {
+				glMultiDrawArrays(GL_TRIANGLE_STRIP, first, count, STRIPS);
+			} else {
+				if (mode == 2)
+					vglBeginArrayBatch();
+				for (int i = 0; i < STRIPS; ++i)
+					glDrawArrays(GL_TRIANGLE_STRIP, first[i], count[i]);
+				if (mode == 2)
+					vglEndArrayBatch();
+			}
 			uint32_t submit = sceKernelGetProcessTimeLow();
 			glFinish();
 			uint32_t finish = sceKernelGetProcessTimeLow();
 			VglBatchStats stats;
+			VglFluxStats flux;
+			vglGetFluxStats(&flux, GL_FALSE);
 			vglGetBatchStats(&stats, GL_FALSE);
 			GLenum error = glGetError();
 			vglSwapBuffers(GL_FALSE);
 			if (frame >= 0)
-				fprintf(log, "%d,%d,%d,%u,%u,%u,%u,%u,%u\n", pass, enabled, frame,
+				fprintf(log, "%d,%d,%d,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u\n", pass, mode, frame,
 					(unsigned)(submit-start), (unsigned)(finish-start), (unsigned)stats.source_draws,
-					(unsigned)stats.batches, (unsigned)stats.fallbacks, (unsigned)error);
+					(unsigned)stats.batches, (unsigned)stats.fallbacks, (unsigned)flux.sprite_quads,
+					(unsigned)flux.skipped_programs, (unsigned)flux.skipped_textures,
+					(unsigned)stats.index_bytes, (unsigned)error);
 		}
 		fflush(log);
 	}

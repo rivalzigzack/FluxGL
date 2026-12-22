@@ -245,7 +245,7 @@ char vgl_file_cache_path[256];
 		p->msaa_mode = VGL_ACTIVE_MSAA_MODE; \
 		rebuild_frag_shader(p->fshader->id, &p->fprog, (SceGxmProgram *)p->vshader->prog, is_fbo_float ? SCE_GXM_OUTPUT_REGISTER_FORMAT_HALF4 : SCE_GXM_OUTPUT_REGISTER_FORMAT_UCHAR4); \
 	} \
-	sceGxmSetFragmentProgram(gxm_context, p->fprog);
+	fluxFragment(p->fprog);
 #else
 #define setup_frag_program() \
 	if ((p->blend_info.raw != blend_info.raw) || (is_fbo_float != p->is_fbo_float)) { \
@@ -253,7 +253,7 @@ char vgl_file_cache_path[256];
 		p->blend_info.raw = blend_info.raw; \
 		rebuild_frag_shader(p->fshader->id, &p->fprog, (SceGxmProgram *)p->vshader->prog, is_fbo_float ? SCE_GXM_OUTPUT_REGISTER_FORMAT_HALF4 : SCE_GXM_OUTPUT_REGISTER_FORMAT_UCHAR4); \
 	} \
-	sceGxmSetFragmentProgram(gxm_context, p->fprog);
+	fluxFragment(p->fprog);
 #endif
 	
 #define align_attributes(attributes, streams) \
@@ -933,7 +933,7 @@ void _glMultiDrawArrays_CustomShadersIMPL(SceGxmPrimitiveType gxm_p, uint16_t *i
 				vglSetTexLodBias(&tex->gxm_tex, tex->lod_bias);
 				tex->overridden = GL_FALSE;
 			}
-			sceGxmSetFragmentTexture(gxm_context, i, &tex->gxm_tex);
+			fluxTexture(i, &tex->gxm_tex);
 #ifdef HAVE_GLSL_TEXTURE_SIZE
 			update_texture_size_uniform(p->frag_texunits[i], tex);
 #endif
@@ -987,7 +987,7 @@ void _glMultiDrawArrays_CustomShadersIMPL(SceGxmPrimitiveType gxm_p, uint16_t *i
 		SceGxmVertexStream *streams = layout_entry->stream;
 		vertex_layout_setup_ptrs(p, layout_entry->is_packed, lowest, highest - lowest, highest - lowest, ptrs);
 		p->vprog = layout_entry->vprog;
-		sceGxmSetVertexProgram(gxm_context, p->vprog);
+		fluxVertex(p->vprog);
 		upload_uniforms();
 		for (int j = 0; j < drawcount; j++) {
 			for (int i = 0; i < p->attr_num; i++) {
@@ -1121,7 +1121,7 @@ void _glMultiDrawArrays_CustomShadersIMPL(SceGxmPrimitiveType gxm_p, uint16_t *i
 #if defined(HAVE_VERTEX_LAYOUT_CACHE) && !defined(STRICT_DRAW_COMPLIANCE) && !defined(DRAW_SPEEDHACK)
 	vertex_layout_cache_insert(p, VERTEX_LAYOUT_MULTI_DRAW, 0, is_packed, GL_FALSE, attributes, streams);
 #endif
-	sceGxmSetVertexProgram(gxm_context, p->vprog);
+	fluxVertex(p->vprog);
 
 	// Uploading both fragment and vertex uniforms data
 	upload_uniforms();
@@ -1212,7 +1212,7 @@ GLboolean _glDrawArrays_CustomShadersIMPL(GLint first, GLsizei count, GLboolean 
 				vglSetTexLodBias(&tex->gxm_tex, tex->lod_bias);
 				tex->overridden = GL_FALSE;
 			}
-			sceGxmSetFragmentTexture(gxm_context, i, &tex->gxm_tex);
+			fluxTexture(i, &tex->gxm_tex);
 #ifdef HAVE_GLSL_TEXTURE_SIZE
 			update_texture_size_uniform(p->frag_texunits[i], tex);
 #endif
@@ -1266,7 +1266,7 @@ GLboolean _glDrawArrays_CustomShadersIMPL(GLint first, GLsizei count, GLboolean 
 		void *ptrs[VERTEX_ATTRIBS_NUM];
 		vertex_layout_setup_ptrs(p, layout_entry->is_packed, first, count, count, ptrs);
 		p->vprog = layout_entry->vprog;
-		sceGxmSetVertexProgram(gxm_context, p->vprog);
+		fluxVertex(p->vprog);
 		upload_uniforms();
 		for (int i = 0; i < p->attr_num; i++) {
 			uint8_t attr_idx = p->attr_map[i];
@@ -1412,7 +1412,7 @@ GLboolean _glDrawArrays_CustomShadersIMPL(GLint first, GLsizei count, GLboolean 
 #if defined(HAVE_VERTEX_LAYOUT_CACHE) && !defined(STRICT_DRAW_COMPLIANCE) && !defined(DRAW_SPEEDHACK)
 	vertex_layout_cache_insert(p, VERTEX_LAYOUT_ARRAYS, layout_variant, is_packed, GL_FALSE, attributes, streams);
 #endif
-	sceGxmSetVertexProgram(gxm_context, p->vprog);
+	fluxVertex(p->vprog);
 
 	// Uploading both fragment and vertex uniforms data
 	upload_uniforms();
@@ -1493,7 +1493,7 @@ GLboolean _glDrawElements_CustomShadersIMPL(uint16_t *idx_buf, GLsizei count, ui
 				vglSetTexLodBias(&tex->gxm_tex, tex->lod_bias);
 				tex->overridden = GL_FALSE;
 			}
-			sceGxmSetFragmentTexture(gxm_context, i, &tex->gxm_tex);
+			fluxTexture(i, &tex->gxm_tex);
 #ifdef HAVE_GLSL_TEXTURE_SIZE
 			update_texture_size_uniform(p->frag_texunits[i], tex);
 #endif
@@ -1569,7 +1569,7 @@ GLboolean _glDrawElements_CustomShadersIMPL(uint16_t *idx_buf, GLsizei count, ui
 			void *ptrs[VERTEX_ATTRIBS_NUM];
 			vertex_layout_setup_ptrs(p, layout_entry->is_packed, 0, top_idx, top_idx, ptrs);
 			p->vprog = layout_entry->vprog;
-			sceGxmSetVertexProgram(gxm_context, p->vprog);
+			fluxVertex(p->vprog);
 			upload_uniforms();
 			for (int i = 0; i < p->attr_num; i++) {
 				uint8_t attr_idx = p->attr_map[i];
@@ -1760,7 +1760,7 @@ GLboolean _glDrawElements_CustomShadersIMPL(uint16_t *idx_buf, GLsizei count, ui
 #if defined(HAVE_VERTEX_LAYOUT_CACHE) && !defined(STRICT_DRAW_COMPLIANCE) && !defined(DRAW_SPEEDHACK)
 	vertex_layout_cache_insert(p, VERTEX_LAYOUT_ELEMENTS, (uint8_t)index_type, is_packed, is_full_vbo, attributes, streams);
 #endif
-	sceGxmSetVertexProgram(gxm_context, p->vprog);
+	fluxVertex(p->vprog);
 
 	// Uploading both fragment and vertex uniforms data
 	upload_uniforms();
@@ -1809,7 +1809,7 @@ void _vglDrawObjects_CustomShadersIMPL() {
 	setup_frag_program();
 
 	// Setting up required vertex shader
-	sceGxmSetVertexProgram(gxm_context, p->vprog);
+	fluxVertex(p->vprog);
 
 	// Uploading textures on relative texture units
 	for (int i = 0; i < p->max_frag_texunit_idx; i++) {
@@ -1820,7 +1820,7 @@ void _vglDrawObjects_CustomShadersIMPL() {
 #ifndef TEXTURES_SPEEDHACK
 			tex->last_frame = vgl_framecount;
 #endif
-			sceGxmSetFragmentTexture(gxm_context, i, &tex->gxm_tex);
+			fluxTexture(i, &tex->gxm_tex);
 #ifdef HAVE_GLSL_TEXTURE_SIZE
 			update_texture_size_uniform(p->frag_texunits[i], tex);
 #endif

@@ -27,6 +27,12 @@
 #include <vitasdk.h>
 #include "vitaGL.h"
 
+// FluxGL 0.2, 2026-12-22
+extern VglFluxStats flux_stats;
+void fluxVertex(const SceGxmVertexProgram *program);
+void fluxFragment(const SceGxmFragmentProgram *program);
+void fluxTexture(unsigned unit, const SceGxmTexture *texture);
+
 // Internal constants
 #define TEXTURES_NUM 16384 // Available textures
 #define TEXTURE_IMAGE_UNITS_NUM 16 // Available texture image units

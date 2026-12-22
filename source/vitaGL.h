@@ -893,6 +893,24 @@ typedef struct {
 	uint32_t batches, source_draws, submitted_draws, index_bytes, fallbacks;
 } VglBatchStats;
 void vglSetBatching(GLboolean enabled);
+// FluxGL 0.2, 2026-12-22. Only glDrawArrays calls inside a fixed-state run.
+void vglBeginArrayBatch(void);
+void vglEndArrayBatch(void);
+void vglSetBindingCache(GLboolean enabled);
+void vglInvalidateBindings(void);
+void vglSetVramReserve(uint32_t bytes);
+// Single producer, single render-thread consumer. Borrow pixels until completion.
+typedef struct {
+	uint32_t ticket;
+	GLsizei width, height;
+	const void *pixels;
+} VglUpload;
+GLboolean vglQueueRGBA8(const VglUpload *job);
+GLboolean vglConsumeRGBA8(uint32_t byte_budget, uint32_t *ticket, GLuint *texture_id);
+typedef struct {
+	uint32_t sprite_batches, sprite_quads, skipped_textures, skipped_programs;
+} VglFluxStats;
+void vglGetFluxStats(VglFluxStats *out, GLboolean reset);
 void vglGetBatchStats(VglBatchStats *out, GLboolean reset);
 
 void glMultiDrawArrays(GLenum mode, const GLint *first, const GLsizei *count, GLsizei drawcount);

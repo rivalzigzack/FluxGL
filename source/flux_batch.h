@@ -26,6 +26,31 @@ static inline int32_t fluxContiguousCount(uint32_t mode, const int32_t *first,
 	return total;
 }
 
+// Four-vertex strips use triangles 012 and 213. Reuse any aligned subrange.
+#define FLUX_SPRITES 2048
+static inline int fluxSpriteRange(uint32_t mode, const int32_t *first, const int32_t *count, int32_t draws) {
+	if (mode != GL_TRIANGLE_STRIP || draws < 2 || draws > FLUX_SPRITES ||
+	    first[0] < 0 || first[0] % 4 || first[0] > 4 * (FLUX_SPRITES - draws))
+		return 0;
+	for (int32_t i = 0; i < draws; ++i) {
+		if (count[i] != 4 || first[i] != first[0] + 4*i)
+			return 0;
+	}
+	return 1;
+}
+
+static inline void fluxBuildSprites(uint16_t *dst) {
+	for (unsigned i = 0; i < FLUX_SPRITES; ++i) {
+		uint16_t base = 4*i;
+		*dst++ = base;
+		*dst++ = base+1;
+		*dst++ = base+2;
+		*dst++ = base+2;
+		*dst++ = base+1;
+		*dst++ = base+3;
+	}
+}
+
 // Accept one immutable glMultiDrawArrays batch. Zero means use the original path.
 // Limit the temporary allocation to 32 KiB and never truncate absolute indices.
 static inline uint32_t fluxIndexCount(uint32_t mode, const int32_t *first,

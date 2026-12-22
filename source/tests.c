@@ -257,8 +257,8 @@ void update_scissor_test() {
 	const float scissor_depth = 1.0f;
 
 	// Setting current vertex program to clear screen one and fragment program to scissor test one
-	sceGxmSetVertexProgram(gxm_context, clear_vertex_program_patched);
-	sceGxmSetFragmentProgram(gxm_context, scissor_test_fragment_program);
+	fluxVertex(clear_vertex_program_patched);
+	fluxFragment(scissor_test_fragment_program);
 
 	// Invalidating viewport and culling
 	invalidate_viewport();

@@ -12,6 +12,21 @@
 static uint16_t indices[16385];
 
 int main(void) {
+	uint16_t sprites[6 * FLUX_SPRITES];
+	fluxBuildSprites(sprites);
+	for (int i = 0; i < FLUX_SPRITES; ++i) {
+		const int order[] = {0, 1, 2, 2, 1, 3};
+		for (int j = 0; j < 6; ++j)
+			assert(sprites[6*i+j] == 4*i + order[j]);
+	}
+	int32_t positions[] = {4, 8, 12};
+	int32_t sizes[] = {4, 4, 4};
+	assert(fluxSpriteRange(GL_TRIANGLE_STRIP, positions, sizes, 3));
+	assert(!fluxSpriteRange(GL_TRIANGLES, positions, sizes, 3));
+	positions[2]++;
+	assert(!fluxSpriteRange(GL_TRIANGLE_STRIP, positions, sizes, 3));
+	positions[0] = 4 * (FLUX_SPRITES - 1);
+	assert(!fluxSpriteRange(GL_TRIANGLE_STRIP, positions, sizes, 3));
 	int32_t starts[] = {7, 13, 19};
 	int32_t lengths[] = {6, 6, 3};
 	assert(fluxContiguousCount(GL_TRIANGLES, starts, lengths, 3, 15) == 15);

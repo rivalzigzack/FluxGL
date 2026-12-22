@@ -1159,6 +1159,7 @@ uint8_t reload_ffp_shaders(SceGxmVertexAttribute *attrs, SceGxmVertexStream *str
 		if (frag_shader_cache_size < SHADER_CACHE_SIZE) {
 			frag_shader_cache_size++;
 		} else {
+			vglInvalidateBindings();
 			sceGxmShaderPatcherForceUnregisterProgram(gxm_shader_patcher, frag_shader_cache[frag_shader_cache_idx].id);
 			vgl_free(frag_shader_cache[frag_shader_cache_idx].prog);
 			if (frag_shader_cache[frag_shader_cache_idx].unif_buf) {
@@ -1197,8 +1198,8 @@ uint8_t reload_ffp_shaders(SceGxmVertexAttribute *attrs, SceGxmVertexStream *str
 #endif
 	}
 
-	sceGxmSetVertexProgram(gxm_context, ffp_vertex_program_patched);
-	sceGxmSetFragmentProgram(gxm_context, ffp_fragment_program_patched);
+	fluxVertex(ffp_vertex_program_patched);
+	fluxFragment(ffp_fragment_program_patched);
 
 	// Recalculating MVP matrix if necessary
 	if (mvp_modified) {
@@ -1395,7 +1396,7 @@ void _glDrawArrays_FixedFunctionIMPL(GLint first, GLsizei count) {
 			vglSetTexMipmapCount(&tex->gxm_tex, tex->use_mips ? tex->mip_count : 0);
 			tex->overridden = GL_FALSE;
 		}
-		sceGxmSetFragmentTexture(gxm_context, i, &tex->gxm_tex);
+		fluxTexture(i, &tex->gxm_tex);
 	}
 	
 	// Preparing materials temp buffer if lights are enabled
@@ -1526,7 +1527,7 @@ void _glMultiDrawArrays_FixedFunctionIMPL(SceGxmPrimitiveType gxm_p, uint16_t *i
 			vglSetTexMipmapCount(&tex->gxm_tex, tex->use_mips ? tex->mip_count : 0);
 			tex->overridden = GL_FALSE;
 		}
-		sceGxmSetFragmentTexture(gxm_context, i, &tex->gxm_tex);
+		fluxTexture(i, &tex->gxm_tex);
 	}
 	
 	// Preparing materials temp buffer if lights are enabled
@@ -1736,7 +1737,7 @@ void _glDrawElements_FixedFunctionIMPL(uint16_t *idx_buf, GLsizei count, uint32_
 			vglSetTexMipmapCount(&tex->gxm_tex, tex->use_mips ? tex->mip_count : 0);
 			tex->overridden = GL_FALSE;
 		}
-		sceGxmSetFragmentTexture(gxm_context, i, &tex->gxm_tex);
+		fluxTexture(i, &tex->gxm_tex);
 	}
 
 	// Preparing materials temp buffer if lights are enabled
@@ -2824,7 +2825,7 @@ void glEnd(void) {
 				vglSetTexMipmapCount(&tex->gxm_tex, tex->use_mips ? tex->mip_count : 0);
 				tex->overridden = GL_FALSE;
 			}
-			sceGxmSetFragmentTexture(gxm_context, i, &tex->gxm_tex);
+			fluxTexture(i, &tex->gxm_tex);
 		}
 	} else if (texture_units[0].state) { // Texturing usage
 		ffp_vertex_attrib_state = (1 << FFP_ATTRIB_POSITION) | (1 << FFP_ATTRIB_TEX0) | (1 << FFP_ATTRIB_COLOR);
@@ -2856,7 +2857,7 @@ void glEnd(void) {
 			vglSetTexMipmapCount(&tex->gxm_tex, tex->use_mips ? tex->mip_count : 0);
 			tex->overridden = GL_FALSE;
 		}
-		sceGxmSetFragmentTexture(gxm_context, 0, &tex->gxm_tex);
+		fluxTexture(0, &tex->gxm_tex);
 	} else { // No texturing usage
 		ffp_vertex_attrib_state = (1 << FFP_ATTRIB_POSITION) | (1 << FFP_ATTRIB_COLOR);
 		if (zero_lights) {
