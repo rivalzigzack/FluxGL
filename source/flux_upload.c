@@ -18,13 +18,15 @@ GLboolean vglQueueRGBA8(const VglUpload *job) {
 	return GL_TRUE;
 }
 
-GLboolean vglConsumeRGBA8(uint32_t byte_budget, uint32_t *ticket, GLuint *texture_id) {
+uint32_t vglNextRGBA8Bytes(void) {
 	uint32_t read = __atomic_load_n(&tail, __ATOMIC_RELAXED);
-	if (!ticket || !texture_id || read == __atomic_load_n(&head, __ATOMIC_ACQUIRE))
-		return GL_FALSE;
-	VglUpload job = jobs[read % QUEUE_SIZE];
-	if (4u * job.width * job.height > byte_budget)
-		return GL_FALSE;
+	if (read == __atomic_load_n(&head, __ATOMIC_ACQUIRE))
+		return 0;
+	const VglUpload *job = &jobs[read % QUEUE_SIZE];
+	return 4u * job->width * job->height;
+}
+
+static GLuint uploadRGBA8(VglUpload job) {
 	GLuint id = 0;
 	glGenTextures(1, &id);
 	if (id) {
@@ -37,8 +39,33 @@ GLboolean vglConsumeRGBA8(uint32_t byte_budget, uint32_t *ticket, GLuint *textur
 			id = 0;
 		}
 	}
-	*ticket = job.ticket;
-	*texture_id = id;
-	__atomic_store_n(&tail, read + 1, __ATOMIC_RELEASE);
+	return id;
+}
+
+uint32_t vglDrainRGBA8(uint32_t byte_budget, VglUploadResult *results, uint32_t capacity) {
+	if (!results || !capacity)
+		return 0;
+	uint32_t read = __atomic_load_n(&tail, __ATOMIC_RELAXED);
+	const uint32_t available = __atomic_load_n(&head, __ATOMIC_ACQUIRE) - read;
+	uint32_t done = 0;
+	while (done < available && done < capacity) {
+		VglUpload job = jobs[(read + done) % QUEUE_SIZE];
+		uint32_t bytes = 4u * job.width * job.height;
+		if (bytes > byte_budget)
+			break;
+		byte_budget -= bytes;
+		results[done++] = (VglUploadResult){job.ticket, bytes, uploadRGBA8(job)};
+	}
+	if (done)
+		__atomic_store_n(&tail, read + done, __ATOMIC_RELEASE);
+	return done;
+}
+
+GLboolean vglConsumeRGBA8(uint32_t byte_budget, uint32_t *ticket, GLuint *texture_id) {
+	VglUploadResult result;
+	if (!ticket || !texture_id || !vglDrainRGBA8(byte_budget, &result, 1))
+		return GL_FALSE;
+	*ticket = result.ticket;
+	*texture_id = result.texture_id;
 	return GL_TRUE;
 }

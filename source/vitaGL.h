@@ -893,6 +893,12 @@ typedef struct {
 	uint32_t batches, source_draws, submitted_draws, index_bytes, fallbacks;
 } VglBatchStats;
 void vglSetBatching(GLboolean enabled);
+// FluxGL 0.4. Immutable indices only. Keep the vertex layout valid on each draw.
+typedef struct VglPreparedBatch VglPreparedBatch;
+VglPreparedBatch *vglPrepareArrayBatch(GLenum mode, const GLint *first, const GLsizei *count,
+                                        GLsizei draws, uint32_t byte_budget);
+void vglDrawPreparedBatch(const VglPreparedBatch *batch);
+GLboolean vglDestroyPreparedBatch(VglPreparedBatch **batch);
 // FluxGL 0.2, 2026-12-22. Only glDrawArrays calls inside a fixed-state run.
 void vglBeginArrayBatch(void);
 void vglEndArrayBatch(void);
@@ -906,6 +912,13 @@ typedef struct {
 	const void *pixels;
 } VglUpload;
 GLboolean vglQueueRGBA8(const VglUpload *job);
+typedef struct {
+	uint32_t ticket, bytes;
+	GLuint texture_id;
+} VglUploadResult;
+// Returns completed requests, including failures. Only entry-time jobs are eligible.
+uint32_t vglDrainRGBA8(uint32_t byte_budget, VglUploadResult *results, uint32_t capacity);
+uint32_t vglNextRGBA8Bytes(void);
 GLboolean vglConsumeRGBA8(uint32_t byte_budget, uint32_t *ticket, GLuint *texture_id);
 typedef struct {
 	uint32_t sprite_batches, sprite_quads, skipped_textures, skipped_programs;
