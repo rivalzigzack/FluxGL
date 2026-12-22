@@ -3,18 +3,18 @@ import csv
 import sys
 from statistics import median
 
-MODES = (0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 7, 6, 5, 4, 3, 2, 1, 0)
+MODES = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0)
 FIELDS = "pass mode frame submit_us finish_us merged_ranges batches fallbacks sprites skipped_programs skipped_textures index_bytes skipped_streams gl_error".split()
 
 
 def read_passes(stream):
     rows = csv.DictReader(stream)
     if rows.fieldnames != FIELDS:
-        raise ValueError("Expected a FluxGL 0.5 CSV header. Check the setup log.")
+        raise ValueError("Expected a FluxGL 0.6 CSV header. Check the setup log.")
     results = []
     for p, mode in enumerate(MODES):
         submit, finish = [], []
-        merged = int(mode in (2, 3, 5, 6))
+        merged = int(mode in (2, 3, 5, 6, 10))
         for frame in range(240):
             row = next(rows, None)
             if row and row.get("pass", "").startswith("Frame mismatch"):
@@ -42,9 +42,18 @@ def read_passes(stream):
     return results
 
 
+def compare_ebo(passes):
+    """Compare medians of both mirrored passes. Negative savings mean a regression."""
+    for column, metric in ((2, "submit_us"), (4, "finish_us")):
+        before, after = (median(row[column] for row in passes if row[1] == mode)
+                         for mode in (9, 10))
+        percent = f"{100 * (before - after) / before:+.2f}%" if before else "n/a"
+        yield f"{metric} mode 9 -> 10: {before:g} -> {after:g} us, savings {percent}"
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("Usage: python report.py fluxgl05.csv")
+        sys.exit("Usage: python report.py fluxgl06.csv")
     try:
         with open(sys.argv[1], newline="", encoding="utf-8-sig") as file:
             passes = read_passes(file)
@@ -53,3 +62,5 @@ if __name__ == "__main__":
     print("pass mode submit_med_us submit_p95_us finish_med_us finish_p95_us")
     for result in passes:
         print(*result)
+    for line in compare_ebo(passes):
+        print(line)
