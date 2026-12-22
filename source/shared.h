@@ -1049,6 +1049,7 @@ extern float fullscreen_y_scale;
 extern float fullscreen_z_scale;
 
 extern SceGxmContext *gxm_context; // sceGxm context instance
+#include "flux_stream.h"
 extern GLenum vgl_error; // Error returned by glGetError
 extern SceGxmDepthStencilSurface gxm_depth_stencil_surface; // Depth/Stencil surfaces setup for sceGxm
 extern GLboolean system_app_mode; // Flag for system app mode usage

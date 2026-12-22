@@ -8,6 +8,36 @@ static GLint first[STRIPS];
 static GLsizei count[STRIPS];
 static float vertices[2 * STRIPS][8];
 static GLint fan_first[STRIPS];
+static uint16_t elements[STRIPS][6];
+
+// One untimed warmup frame per pass. Compare all pixels against pass zero.
+static int checkFrame(int pass, FILE *log) {
+	static uint8_t rgba[544][960][4];
+	static uint32_t reference;
+	glReadPixels(0, 0, 960, 544, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+	uint32_t hash = 2166136261u;
+	const uint8_t *p = (const uint8_t *)rgba;
+	for (unsigned i = 0; i < sizeof(rgba); i++)
+		hash = (hash ^ p[i]) * 16777619u;
+	int bad = 0;
+	for (int y = 0; y < 544; y += 34) {
+		for (int x = 0; x < 960; x += 30) {
+			const uint8_t *tile = rgba[y+17][x+15];
+			const uint8_t *gap = rgba[y][x];
+			if (tile[0] > 45 || tile[1] < 190 || tile[2] < 150 || gap[1] > 45)
+				bad++;
+		}
+	}
+	if (!pass)
+		reference = hash;
+	GLenum err = glGetError();
+	if (bad || hash != reference || err) {
+		fprintf(log, "Frame mismatch pass=%d bad_tiles=%d hash=%08x expected=%08x error=%u\n",
+		        pass, bad, (unsigned)hash, (unsigned)reference, (unsigned)err);
+		return 0;
+	}
+	return 1;
+}
 
 static GLuint compile(GLenum type, const char *source, FILE *log) {
 	GLuint shader = glCreateShader(type);
@@ -74,6 +104,9 @@ static int setup(FILE *log) {
 		fan_first[i] = (STRIPS+i) * 4;
 		first[i] = i * 4;
 		count[i] = 4;
+		const int order[] = {0, 1, 2, 2, 1, 3};
+		for (int j = 0; j < 6; ++j)
+			elements[i][j] = first[i] + order[j];
 	}
 	GLuint vbo;
 	glGenBuffers(1, &vbo);
@@ -81,11 +114,15 @@ static int setup(FILE *log) {
 	glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
 	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), 0);
 	glEnableVertexAttribArray(0);
+	GLuint ebo;
+	glGenBuffers(1, &ebo);
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
+	glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(elements), elements, GL_STATIC_DRAW);
 	return glGetError() == GL_NO_ERROR;
 }
 
 int main(void) {
-	FILE *log = fopen("ux0:data/fluxgl04.csv", "w");
+	FILE *log = fopen("ux0:data/fluxgl05.csv", "w");
 	if (!log)
 		return 1;
 	vglInitExtended(0, 960, 544, 4 << 20, SCE_GXM_MULTISAMPLE_NONE);
@@ -99,23 +136,29 @@ int main(void) {
 	}
 	VglPreparedBatch *prepared = vglPrepareArrayBatch(GL_TRIANGLE_FAN, fan_first, count, STRIPS, 8192);
 	if (!prepared) {
-		fprintf(log, "Cannot prepare fan indices\\n");
+		fprintf(log, "Cannot prepare fan indices\n");
 		fclose(log);
 		return 3;
 	}
-	fprintf(log, "pass,mode,frame,submit_us,finish_us,merged_ranges,batches,fallbacks,sprites,skipped_programs,skipped_textures,index_bytes,gl_error\n");
+	fprintf(log, "pass,mode,frame,submit_us,finish_us,merged_ranges,batches,fallbacks,sprites,skipped_programs,skipped_textures,index_bytes,skipped_streams,gl_error\n");
 	// Mirrored passes: individual draws, cache only, automatic run, explicit multi-draw.
-	const int modes[] = {0, 1, 2, 3, 4, 5, 6, 6, 5, 4, 3, 2, 1, 0};
-	for (int pass = 0; pass < 14; ++pass) {
+	const int modes[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 7, 6, 5, 4, 3, 2, 1, 0};
+	for (int pass = 0; pass < 18; ++pass) {
 		int mode = modes[pass];
-		vglSetBatching(mode >= 2 && mode != 4);
+		vglSetBatching(mode >= 2 && mode <= 6 && mode != 4);
 		vglSetBindingCache(mode >= 1);
+		vglSetStreamCache(mode == 8);
 		for (int frame = -WARMUP; frame < SAMPLES; ++frame) {
+			vglGetSkippedStreams(GL_TRUE);
 			vglGetBatchStats(NULL, GL_TRUE);
 			vglGetFluxStats(NULL, GL_TRUE);
 			glClear(GL_COLOR_BUFFER_BIT);
 			uint32_t start = sceKernelGetProcessTimeLow();
-			if (mode == 6) {
+			if (mode >= 7) {
+				for (int i = 0; i < STRIPS; ++i)
+					glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT,
+					               (const void *)(uintptr_t)(i * sizeof(elements[0])));
+			} else if (mode == 6) {
 				vglDrawPreparedBatch(prepared);
 			} else if (mode == 5) {
 				glMultiDrawArrays(GL_TRIANGLE_FAN, fan_first, count, STRIPS);
@@ -135,6 +178,12 @@ int main(void) {
 			uint32_t submit = sceKernelGetProcessTimeLow();
 			glFinish();
 			uint32_t finish = sceKernelGetProcessTimeLow();
+			uint32_t skipped = vglGetSkippedStreams(GL_FALSE);
+			if (frame == -10 && !checkFrame(pass, log)) {
+				vglDestroyPreparedBatch(&prepared);
+				fclose(log);
+				return 5;
+			}
 			VglBatchStats stats;
 			VglFluxStats flux;
 			vglGetFluxStats(&flux, GL_FALSE);
@@ -142,11 +191,11 @@ int main(void) {
 			GLenum error = glGetError();
 			vglSwapBuffers(GL_FALSE);
 			if (frame >= 0)
-				fprintf(log, "%d,%d,%d,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u\n", pass, mode, frame,
+				fprintf(log, "%d,%d,%d,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u\n", pass, mode, frame,
 					(unsigned)(submit-start), (unsigned)(finish-start), (unsigned)stats.source_draws,
 					(unsigned)stats.batches, (unsigned)stats.fallbacks, (unsigned)flux.sprite_quads,
 					(unsigned)flux.skipped_programs, (unsigned)flux.skipped_textures,
-					(unsigned)stats.index_bytes, (unsigned)error);
+					(unsigned)stats.index_bytes, (unsigned)skipped, (unsigned)error);
 		}
 		fflush(log);
 	}

@@ -10,10 +10,45 @@ static const SceGxmFragmentProgram *last_fragment;
 static SceGxmTexture descriptors[SCE_GXM_MAX_TEXTURE_UNITS];
 static uint32_t valid_units;
 
+GLboolean flux_stream_cache;
+static const void *last_stream[SCE_GXM_MAX_VERTEX_STREAMS];
+static uint32_t skipped_streams;
+
+void vglSetStreamCache(GLboolean enabled) {
+	THREAD_SAFE()
+	memset(last_stream, 0, sizeof(last_stream));
+	flux_stream_cache = enabled;
+}
+
+uint32_t vglGetSkippedStreams(GLboolean reset) {
+#ifdef DEBUG_THREAD_SAFENESS
+	if (!vgl_is_main_thread)
+		return 0;
+#endif
+	uint32_t n = skipped_streams;
+	if (reset)
+		skipped_streams = 0;
+	return n;
+}
+
+void fluxCachedStream(unsigned slot, const void *address) {
+	if (slot >= SCE_GXM_MAX_VERTEX_STREAMS) {
+		sceGxmSetVertexStream(gxm_context, slot, address);
+		return;
+	}
+	if (address && last_stream[slot] == address) {
+		skipped_streams++;
+		return;
+	}
+	int rc = sceGxmSetVertexStream(gxm_context, slot, address);
+	last_stream[slot] = rc == 0 ? address : NULL;
+}
+
 void vglInvalidateBindings(void) {
 	last_vertex = NULL;
 	last_fragment = NULL;
 	valid_units = 0;
+	memset(last_stream, 0, sizeof(last_stream));
 }
 
 void vglSetBindingCache(GLboolean enabled) {
@@ -35,6 +70,8 @@ void fluxVertex(const SceGxmVertexProgram *program) {
 		flux_stats.skipped_programs++;
 		return;
 	}
+	if (flux_stream_cache && last_vertex != program)
+		memset(last_stream, 0, sizeof(last_stream));
 	sceGxmSetVertexProgram(gxm_context, program);
 	last_vertex = program;
 }

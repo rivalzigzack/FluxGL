@@ -994,12 +994,12 @@ void _glMultiDrawArrays_CustomShadersIMPL(SceGxmPrimitiveType gxm_p, uint16_t *i
 				uint8_t attr_idx = p->attr_map[i];
 				if (cur_vao->vertex_attrib_state & (1 << attr_idx)) {
 					if (layout_entry->is_packed) {
-						sceGxmSetVertexStream(gxm_context, i, ptrs[0] + (first[j] - lowest) * streams[0].stride);
+						fluxStream(i, ptrs[0] + (first[j] - lowest) * streams[0].stride);
 					} else {
-						sceGxmSetVertexStream(gxm_context, i, ptrs[i] + (first[j] - lowest) * streams[i].stride);
+						fluxStream(i, ptrs[i] + (first[j] - lowest) * streams[i].stride);
 					}
 				} else if (!j) {
-					sceGxmSetVertexStream(gxm_context, i, cur_vao->vertex_attrib_value[attr_idx]);
+					fluxStream(i, cur_vao->vertex_attrib_value[attr_idx]);
 				}
 			}
 			sceGxmDraw(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U16, idx_ptr, count[j]);
@@ -1134,19 +1134,19 @@ void _glMultiDrawArrays_CustomShadersIMPL(SceGxmPrimitiveType gxm_p, uint16_t *i
 			if (is_active) {
 #ifdef STRICT_DRAW_COMPLIANCE
 				if (is_packed[i]) {
-					sceGxmSetVertexStream(gxm_context, i, ptrs[0] + (first[j] - lowest) * streams[0].stride);
+					fluxStream(i, ptrs[0] + (first[j] - lowest) * streams[0].stride);
 				} else {
-					sceGxmSetVertexStream(gxm_context, i, ptrs[i] + (first[j] - lowest) * streams[i].stride);
+					fluxStream(i, ptrs[i] + (first[j] - lowest) * streams[i].stride);
 				}
 #else
 				if (is_packed) {
-					sceGxmSetVertexStream(gxm_context, i, ptrs[0] + (first[j] - lowest) * streams[0].stride);
+					fluxStream(i, ptrs[0] + (first[j] - lowest) * streams[0].stride);
 				} else {
-					sceGxmSetVertexStream(gxm_context, i, ptrs[i] + (first[j] - lowest) * streams[i].stride);
+					fluxStream(i, ptrs[i] + (first[j] - lowest) * streams[i].stride);
 				}
 #endif
 			} else if (!j) {
-				sceGxmSetVertexStream(gxm_context, i, cur_vao->vertex_attrib_value[attr_idx]);
+				fluxStream(i, cur_vao->vertex_attrib_value[attr_idx]);
 			}
 		}
 		
@@ -1272,12 +1272,12 @@ GLboolean _glDrawArrays_CustomShadersIMPL(GLint first, GLsizei count, GLboolean 
 			uint8_t attr_idx = p->attr_map[i];
 			if (cur_vao->vertex_attrib_state & (1 << attr_idx)) {
 				if (layout_entry->is_packed) {
-					sceGxmSetVertexStream(gxm_context, i, ptrs[0]);
+					fluxStream(i, ptrs[0]);
 				} else {
-					sceGxmSetVertexStream(gxm_context, i, ptrs[i]);
+					fluxStream(i, ptrs[i]);
 				}
 			} else {
-				sceGxmSetVertexStream(gxm_context, i, cur_vao->vertex_attrib_value[attr_idx]);
+				fluxStream(i, cur_vao->vertex_attrib_value[attr_idx]);
 			}
 		}
 #ifdef HAVE_PROFILING
@@ -1423,16 +1423,16 @@ GLboolean _glDrawArrays_CustomShadersIMPL(GLint first, GLsizei count, GLboolean 
 		GLboolean is_active = (cur_vao->vertex_attrib_state & (1 << attr_idx)) ? GL_TRUE : GL_FALSE;
 		if (is_active) {
 #ifdef DRAW_SPEEDHACK
-			sceGxmSetVertexStream(gxm_context, i, ptrs[i]);
+			fluxStream(i, ptrs[i]);
 #else
 #ifdef STRICT_DRAW_COMPLIANCE
-			sceGxmSetVertexStream(gxm_context, i, is_packed[i] ? ptrs[0] : ptrs[i]);
+			fluxStream(i, is_packed[i] ? ptrs[0] : ptrs[i]);
 #else
-			sceGxmSetVertexStream(gxm_context, i, is_packed ? ptrs[0] : ptrs[i]);
+			fluxStream(i, is_packed ? ptrs[0] : ptrs[i]);
 #endif
 #endif
 		} else {
-			sceGxmSetVertexStream(gxm_context, i, cur_vao->vertex_attrib_value[attr_idx]);
+			fluxStream(i, cur_vao->vertex_attrib_value[attr_idx]);
 		}
 		if (!p->has_unaligned_attrs) {
 			attributes[i].regIndex = i;
@@ -1575,12 +1575,12 @@ GLboolean _glDrawElements_CustomShadersIMPL(uint16_t *idx_buf, GLsizei count, ui
 				uint8_t attr_idx = p->attr_map[i];
 				if (cur_vao->vertex_attrib_state & (1 << attr_idx)) {
 					if (layout_entry->is_packed) {
-						sceGxmSetVertexStream(gxm_context, i, ptrs[0]);
+						fluxStream(i, ptrs[0]);
 					} else {
-						sceGxmSetVertexStream(gxm_context, i, ptrs[i]);
+						fluxStream(i, ptrs[i]);
 					}
 				} else {
-					sceGxmSetVertexStream(gxm_context, i, cur_vao->vertex_attrib_value[attr_idx]);
+					fluxStream(i, cur_vao->vertex_attrib_value[attr_idx]);
 				}
 			}
 #ifdef HAVE_PROFILING
@@ -1771,16 +1771,16 @@ GLboolean _glDrawElements_CustomShadersIMPL(uint16_t *idx_buf, GLsizei count, ui
 		GLboolean is_active = (cur_vao->vertex_attrib_state & (1 << attr_idx)) ? GL_TRUE : GL_FALSE;
 		if (is_active) {
 #ifdef DRAW_SPEEDHACK
-			sceGxmSetVertexStream(gxm_context, i, ptrs[i]);
+			fluxStream(i, ptrs[i]);
 #else
 #ifdef STRICT_DRAW_COMPLIANCE
-			sceGxmSetVertexStream(gxm_context, i, is_packed[i] ? ptrs[0] : ptrs[i]);
+			fluxStream(i, is_packed[i] ? ptrs[0] : ptrs[i]);
 #else
-			sceGxmSetVertexStream(gxm_context, i, is_packed ? ptrs[0] : ptrs[i]);
+			fluxStream(i, is_packed ? ptrs[0] : ptrs[i]);
 #endif
 #endif
 		} else {
-			sceGxmSetVertexStream(gxm_context, i, cur_vao->vertex_attrib_value[attr_idx]);
+			fluxStream(i, cur_vao->vertex_attrib_value[attr_idx]);
 		}
 		if (!p->has_unaligned_attrs) {
 			attributes[i].regIndex = i;
@@ -4103,7 +4103,7 @@ void vglVertexAttribPointer(GLuint index, GLint size, GLenum type, GLboolean nor
 	}
 
 	// Setting vertex stream to passed index in sceGxm
-	sceGxmSetVertexStream(gxm_context, index, ptr);
+	fluxStream(index, ptr);
 #endif
 }
 
@@ -4112,7 +4112,7 @@ void vglVertexAttribPointerMapped(GLuint index, const GLvoid *pointer) {
 
 #ifdef ENABLE_LEGACY_PIPELINE
 	// Setting vertex stream to passed index in sceGxm
-	sceGxmSetVertexStream(gxm_context, index, pointer);
+	fluxStream(index, pointer);
 #endif
 }
 
