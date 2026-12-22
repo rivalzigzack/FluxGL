@@ -892,6 +892,14 @@ void glMatrixTranslatef(GLenum matrixMode, GLfloat x, GLfloat y, GLfloat z);
 typedef struct {
 	uint32_t batches, source_draws, submitted_draws, index_bytes, fallbacks;
 } VglBatchStats;
+typedef enum {
+	VGL_PROFILE_COMPAT = 0,
+	VGL_PROFILE_CACHED,
+	VGL_PROFILE_BATCHED,
+	VGL_PROFILE_GATHER
+} VglFluxProfile;
+// Render thread only. Applying a valid preset closes an open array batch.
+GLboolean vglApplyProfile(VglFluxProfile profile);
 void vglSetBatching(GLboolean enabled);
 // Opt-in copy budget per glMultiDrawElements, capped at 32 KiB. Zero disables.
 void vglSetElementCopyBudget(uint32_t bytes);

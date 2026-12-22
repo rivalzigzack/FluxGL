@@ -10,7 +10,7 @@ FIELDS = "pass mode frame submit_us finish_us merged_ranges batches fallbacks sp
 def read_passes(stream):
     rows = csv.DictReader(stream)
     if rows.fieldnames != FIELDS:
-        raise ValueError("Expected a FluxGL 0.9 CSV header. Check the setup log.")
+        raise ValueError("Expected a FluxGL 1.0 CSV header. Check the setup log.")
     results = []
     for p, mode in enumerate(MODES):
         submit, finish = [], []
@@ -54,7 +54,7 @@ def compare_modes(passes, pair=(9, 10)):
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("Usage: python report.py fluxgl09.csv")
+        sys.exit("Usage: python report.py fluxgl10.csv")
     try:
         with open(sys.argv[1], newline="", encoding="utf-8-sig") as file:
             passes = read_passes(file)
