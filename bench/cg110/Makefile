@@ -28,6 +28,7 @@ D.vpk: EXTRA = -a $(SGDIR)/libsgxl.suprx=libsgxl.suprx
 D.vpk: $(SGDIR)/libsgxl_vitasdk_stub.a $(SGDIR)/libsgxl.suprx
 A.vpk B.vpk C.vpk D.vpk: main.c Makefile ../geometry.h ../../source/utils/font_utils.h
 	arm-vita-eabi-gcc -O2 -I.. -I../../source/utils -Wall -Wl,-q $(FLAGS) main.c $(LDFLAGS) $(LIBS) $(COMMON) -o $(@:.vpk=.elf)
+	arm-vita-eabi-strip --strip-debug $(@:.vpk=.elf)
 	vita-elf-create $(@:.vpk=.elf) $(@:.vpk=.velf)
 	vita-make-fself $(@:.vpk=.velf) $(@:.vpk=.bin)
 	vita-mksfoex -s TITLE_ID=$(TID) "$(TITLE)" $(@:.vpk=.sfo)

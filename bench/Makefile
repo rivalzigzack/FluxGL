@@ -2,6 +2,7 @@
 LIBS = -lstdc++ -lc -lSceCommonDialog_stub -lm -lSceGxm_stub -lSceDisplay_stub -lSceAppMgr_stub -lmathneon -lvitashark -lSceCtrl_stub -lSceShaccCgExt -ltaihen_stub -lSceShaccCg_stub -lSceKernelDmacMgr_stub
 fluxgl.vpk: Makefile main.c scene.h finish.h results.h ../source/utils/font_utils.h ../libvitaGL.a ../source/vitaGL.h
 	arm-vita-eabi-gcc -O2 -Wl,-q -I../source main.c ../libvitaGL.a $(LDFLAGS) $(LIBS) -o fluxgl.elf
+	arm-vita-eabi-strip --strip-debug $(@:.vpk=.elf)
 	vita-elf-create fluxgl.elf fluxgl.velf
 	vita-make-fself fluxgl.velf eboot.bin
 	vita-mksfoex -s TITLE_ID=FLUX00110 "FluxGL 1.1.0 Bench" param.sfo
@@ -21,6 +22,7 @@ cubes-stock.vpk: FLAGS = -DUPSTREAM
 cubes-stock.vpk: $(STOCK)/libvitaGL.a $(STOCK)/source/vitaGL.h
 cubes.vpk cubes-stock.vpk: Makefile cubes.c geometry.h finish.h results.h ../source/utils/font_utils.h
 	arm-vita-eabi-gcc -O2 -Wl,-q $(FLAGS) -I$(DRIVER)source cubes.c $(DRIVER)libvitaGL.a $(LDFLAGS) $(LIBS) -o $(@:.vpk=.elf)
+	arm-vita-eabi-strip --strip-debug $(@:.vpk=.elf)
 	vita-elf-create $(@:.vpk=.elf) $(@:.vpk=.velf)
 	vita-make-fself $(@:.vpk=.velf) $(@:.vpk=.bin)
 	vita-mksfoex -s TITLE_ID=$(TID) "$(TITLE)" $(@:.vpk=.sfo)
@@ -39,6 +41,7 @@ pair-stock.vpk: FLAGS = -DUPSTREAM
 pair-stock.vpk: $(STOCK)/libvitaGL.a $(STOCK)/source/vitaGL.h
 pair-flux.vpk pair-stock.vpk: pair.c scene.h Makefile
 	arm-vita-eabi-gcc -O2 -Wl,-q $(FLAGS) -I$(DRIVER)source pair.c $(DRIVER)libvitaGL.a $(LDFLAGS) $(LIBS) -o $(@:.vpk=.elf)
+	arm-vita-eabi-strip --strip-debug $(@:.vpk=.elf)
 	vita-elf-create $(@:.vpk=.elf) $(@:.vpk=.velf)
 	vita-make-fself $(@:.vpk=.velf) $(@:.vpk=.bin)
 	vita-mksfoex -s TITLE_ID=$(TID) "$(TITLE)" $(@:.vpk=.sfo)

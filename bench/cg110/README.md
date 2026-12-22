@@ -39,7 +39,7 @@ To collect new logs, install A, B and C from the Cg test pack and run them separ
 
 ### Build details
 
-The tested A executable displays RC1 because it was built from [b3bd582](https://github.com/rivalzigzack/FluxGL/commit/b3bd5825a3c27a676cae8079bc1c969257ed4fce). The renderer source is identical in 1.1.0. All three builds use the same [Cg code](main.c), geometry and frame schedule. The [fixed-function test](../cubes.c) uses a separate workload and CSV format.
+The tested A executable displays RC1 because it was built from [b3bd582](https://github.com/rivalzigzack/FluxGL/commit/b3bd5825a3c27a676cae8079bc1c969257ed4fce). The renderer source is identical in 1.1.0. The distributed VPKs omit debug information. Both loadable segments and the relocation data were verified byte for byte against the measured builds. All three builds use the same [Cg code](main.c), geometry and frame schedule. The [fixed-function test](../cubes.c) uses a separate workload and CSV format.
 
 Use VitaSDK hard-float with FluxGL, [vitagl](https://github.com/Rinnegatamante/vitaGL/tree/0346b5fb3c2dbaef4cc8ab55073a4bf8dbdd2c9c) and [vitarender](https://github.com/vitarender/Vitarender-public/tree/7067f3beee7ab1ffb2cee87681537acd0a7125a9) as sibling directories. From the FluxGL root run
 
