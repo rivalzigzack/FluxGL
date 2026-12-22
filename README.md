@@ -8,7 +8,7 @@ Imagine a game drawing 512 tiles from one texture atlas. The tiles share a shade
 
 Whether that saves time depends on the game. If the order changes every frame, copying indices might cost more than it saves. That's why the optimizations are optional and why the project includes a comparison against upstream vitaGL.
 
-## 1.0.4 beta on main
+## [1.0.4 beta](https://github.com/rivalzigzack/FluxGL/releases/tag/v1.0.4-beta)
 
 When a shader uses one vertex attribute, repeated draws can now bind a cached layout without walking the attribute list twice. The code still resolves the current buffer address on each draw so a port can replace its vertex data.
 
@@ -21,9 +21,9 @@ Build both tests with `make -C bench fluxgl.vpk cubes.vpk`. Each app shows media
 
 The cube test draws six rows per frame. It checks one warmup image in each pass against the first pass, then measures 240 frames. Each of the four modes runs twice, in opposite order. Compare the tile results with 1.0.3 to evaluate the custom shader change. The cubes use the fixed-function pipeline.
 
-Previous release **[1.0.1 beta](https://github.com/rivalzigzack/FluxGL/releases/tag/v1.0.1-beta)**
+The release ZIP includes the hard-float static libraries and their source. Both benchmark apps completed on a physical PS Vita. The logs contain 8,640 tile samples and 1,920 cube samples with no reported GL errors. The sampled warmup images matched within each test.
 
-The library builds with VitaSDK and the host tests pass. The beta includes hard-float static libraries and their source. Performance and rendering on a physical Vita are still unverified.
+In one comparison with 1.0.3, the median time through glFinish for individual tile draws fell from 4.027 ms to 3.909 ms. The 95th percentile increased in modes 8, 9 and 12. These measurements cover synthetic scenes on one console. Game performance and speed relative to upstream vitaGL remain open questions.
 
 ## Try it in a port
 
