@@ -2,7 +2,7 @@
 TARGET          := libvitaGL
 HAVE_VERTEX_LAYOUT_CACHE ?= 1
 HAVE_SHADER_CACHE ?= 1
-VGL_REVISION := fluxgl-0.8
+VGL_REVISION := fluxgl-0.9
 SOURCES         := source source/utils source/utils/preprocessor
 
 CFILES   := $(foreach dir,$(SOURCES), $(wildcard $(dir)/*.c))
@@ -298,6 +298,7 @@ CXXFLAGS  = $(CFLAGS) -fexceptions -std=gnu++11 -Wno-write-strings
 
 all: $(TARGET).a
 
+source/custom_shaders.o: source/flux_uniform.inc
 source/draw.o: source/flux_batch.h source/flux_prepared.inc source/flux_elements.inc
 $(OBJS): source/vitaGL.h source/shared.h source/flux_stream.h
 

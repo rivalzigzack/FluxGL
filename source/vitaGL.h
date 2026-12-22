@@ -911,6 +911,9 @@ void vglEndArrayBatch(void);
 void vglSetBindingCache(GLboolean enabled);
 // Independent, opt-in cache for repeated GXM vertex stream addresses.
 void vglSetStreamCache(GLboolean enabled);
+// Compare exact CPU-side uniform bytes per shader stage before marking dirty.
+void vglSetUniformCache(GLboolean enabled);
+uint32_t vglGetSkippedUniforms(GLboolean reset);
 uint32_t vglGetSkippedStreams(GLboolean reset);
 void vglInvalidateBindings(void);
 void vglSetVramReserve(uint32_t bytes);
