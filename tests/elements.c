@@ -81,6 +81,13 @@ static void testBenchmark(void) {
 	assert(circular_data_pool_ptr[0] == pool + 6144);
 	for (int i = 0; i < 512; ++i)
 		assert(!memcmp(captured + i * sizeof(src[0]), src[511-i], sizeof(src[0])));
+	// Two contiguous blocks, a repeated span and halfword-only alignment.
+	const void *mixed[] = {OFFSET(26), OFFSET(38), OFFSET(2), OFFSET(14), OFFSET(14)};
+	reset();
+	fluxDrawElementsRuns(&b, GL_TRIANGLES, counts, GL_UNSIGNED_SHORT, mixed, 5);
+	assert(!error && !calls && gathered == 1 && saved_count == 30);
+	for (int i = 0; i < 5; ++i)
+		assert(!memcmp(captured + i * 12, (uint8_t *)src + (uintptr_t)mixed[i], 12));
 	puts("PASS: mirrored benchmark, 512 -> 1 submissions, all 3072 indices verified");
 }
 

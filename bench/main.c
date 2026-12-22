@@ -1,18 +1,46 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "scene.h"
 
+#include "results.h"
+
+static int finishTest(FILE *log, const char *error, int code) {
+	int saved = 0;
+	if (log) {
+		int failed = ferror(log);
+		saved = fclose(log) == 0 && !failed;
+	}
+	formatResults(error, saved);
+	sceGxmDisplayQueueFinish();
+	vglSetDisplayCallback(resultsFrame);
+	glClear(GL_COLOR_BUFFER_BIT);
+	vglSwapBuffers(GL_FALSE);
+	sceGxmDisplayQueueFinish();
+	SceCtrlData pad = {0};
+	int released = 0;
+	for (;;) {
+		if (sceCtrlPeekBufferPositive(0, &pad, 1) > 0) {
+			if (!(pad.buttons & SCE_CTRL_CROSS))
+				released = 1;
+			else if (released)
+				break;
+		}
+		sceKernelDelayThread(20000);
+	}
+	return code ? code : saved && !gl_errors ? 0 : 7;
+}
+
 int main(void) {
-	FILE *log = fopen("ux0:data/fluxgl102.csv", "w");
-	if (!log)
-		return 1;
 	vglInitExtended(0, 960, 544, 4 << 20, SCE_GXM_MULTISAMPLE_NONE);
 	vglWaitVblankStart(GL_FALSE);
 	glViewport(0, 0, 960, 544);
 	glClearColor(0.035f, 0.05f, 0.12f, 1.f);
+	sceIoMkdir("ux0:data", 0777);
+	FILE *log = fopen(RESULT_CSV, "w");
+	if (!log)
+		return finishTest(NULL, "CANNOT OPEN CSV", 1);
 	if (!setup(log)) {
 		fprintf(log, "Setup failed\n");
-		fclose(log);
-		return 2;
+		return finishTest(log, "SETUP FAILED", 2);
 	}
 	VglPreparedBatch *prepared = vglPrepareArrayBatch(GL_TRIANGLE_FAN, fan_first, count, STRIPS, 8192);
 	VglPreparedBatch *snapshot = vglPrepareElementBatch(GL_TRIANGLES, element_counts,
@@ -21,8 +49,7 @@ int main(void) {
 		vglDestroyPreparedBatch(&snapshot);
 		vglDestroyPreparedBatch(&prepared);
 		fprintf(log, "Cannot prepare benchmark indices\n");
-		fclose(log);
-		return 3;
+		return finishTest(log, "INDEX PREPARATION FAILED", 3);
 	}
 	fprintf(log, "pass,mode,frame,submit_us,finish_us,merged_ranges,batches,fallbacks,sprites,skipped_programs,skipped_textures,index_bytes,skipped_streams,skipped_uniforms,gl_error\n");
 	// Mirrored passes: individual draws, cache only, automatic run, explicit multi-draw.
@@ -91,15 +118,13 @@ int main(void) {
 					        pass, (unsigned)pixel[1], (unsigned)err);
 					vglDestroyPreparedBatch(&snapshot);
 					vglDestroyPreparedBatch(&prepared);
-					fclose(log);
-					return 6;
+					return finishTest(log, "TINT MISMATCH", 6);
 				}
 			}
 			if (frame == -10 && !checkFrame(pass, log)) {
 				vglDestroyPreparedBatch(&snapshot);
 				vglDestroyPreparedBatch(&prepared);
-				fclose(log);
-				return 5;
+				return finishTest(log, "FRAME MISMATCH", 5);
 			}
 			VglBatchStats stats;
 			VglFluxStats flux;
@@ -107,16 +132,25 @@ int main(void) {
 			vglGetBatchStats(&stats, GL_FALSE);
 			GLenum error = glGetError();
 			vglSwapBuffers(GL_FALSE);
-			if (frame >= 0)
+			if (frame >= 0) {
+				times[mode][samples[mode]++] = finish - start;
+				gl_errors += error != GL_NO_ERROR;
 				fprintf(log, "%d,%d,%d,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u\n", pass, mode, frame,
 					(unsigned)(submit-start), (unsigned)(finish-start), (unsigned)stats.source_draws,
 					(unsigned)stats.batches, (unsigned)stats.fallbacks, (unsigned)flux.sprite_quads,
 					(unsigned)flux.skipped_programs, (unsigned)flux.skipped_textures,
 					(unsigned)stats.index_bytes, (unsigned)skipped, (unsigned)uniforms, (unsigned)error);
+			}
 		}
-		fflush(log);
+		completed++;
+		if (fflush(log) || ferror(log)) {
+			vglDestroyPreparedBatch(&snapshot);
+			vglDestroyPreparedBatch(&prepared);
+			return finishTest(log, "CSV WRITE FAILED", 7);
+		}
 	}
-	fclose(log);
 	GLboolean released = vglDestroyPreparedBatch(&snapshot);
-	return vglDestroyPreparedBatch(&prepared) && released ? 0 : 4;
+	if (!vglDestroyPreparedBatch(&prepared) || !released)
+		return finishTest(log, "BATCH RELEASE FAILED", 4);
+	return finishTest(log, NULL, 0);
 }

@@ -8,11 +8,17 @@ Imagine a game drawing 512 tiles from one texture atlas. The tiles share a shade
 
 Whether that saves time depends on the game. If the order changes every frame, copying indices might cost more than it saves. That's why the optimizations are optional and why the project includes a comparison against upstream vitaGL.
 
-## 1.0.2 beta on main
+## 1.0.3 beta on main
 
-This update fixes incorrect index counts for quads, line strips and line loops in glMultiDrawArrays. With batching enabled, consecutive quads can share one draw using vitaGL's existing index table.
+The benchmark now stays open after all 36 passes. It shows median times in microseconds with each optimization off and on. Lower values are better. Press X to exit. If a check fails, the screen shows the reason and the number of completed passes.
 
-Run `make -C bench` and install `bench/fluxgl.vpk` on your Vita. Copy `ux0:data/fluxgl102.csv` to your computer and run `python bench/report.py fluxgl102.csv`. Modes 16 and 17 draw the same 512 quads with batching off and on.
+This build inlines the vertex stream cache check and groups adjacent index ranges when copying scattered EBO data. The impact on Vita hardware still needs measurement. Keep your 1.0.2 CSV for comparison.
+
+### Quad batching from 1.0.2
+
+Version 1.0.2 fixes incorrect index counts for quads, line strips and line loops in glMultiDrawArrays. With batching enabled, consecutive quads can share one draw using vitaGL's existing index table.
+
+Run `make -C bench` and install `bench/fluxgl.vpk` on your Vita. Copy `ux0:data/fluxgl103.csv` to your computer and run `python bench/report.py fluxgl103.csv`. Modes 16 and 17 draw the same 512 quads with batching off and on.
 
 Previous release **[1.0.1 beta](https://github.com/rivalzigzack/FluxGL/releases/tag/v1.0.1-beta)**
 

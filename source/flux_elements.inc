@@ -13,12 +13,13 @@ static int fluxGatherElements(const vbo *ebo, GLenum mode, const GLsizei *count,
                               const GLvoid *const *indices, GLsizei draws,
                               unsigned width, int primitive) {
 	uint32_t total = 0, ranges = 0;
+	const unsigned capacity = element_copy_budget / width;
 	uintptr_t end = 0;
 	int scattered = 0;
 	for (GLsizei i = 0; i < draws; ++i) {
 		if (!count[i])
 			continue;
-		if (count[i] % primitive || (unsigned)count[i] > element_copy_budget / width - total)
+		if (count[i] % primitive || (unsigned)count[i] > capacity - total)
 			return 0;
 		if (ranges && end != (uintptr_t)indices[i])
 			scattered = 1;
@@ -43,7 +44,21 @@ static int fluxGatherElements(const vbo *ebo, GLenum mode, const GLsizei *count,
 		if (!count[i])
 			continue;
 		uint32_t n = width * count[i];
-		memcpy(dst + at, (const uint8_t *)ebo->ptr + (uintptr_t)indices[i], n);
+		uintptr_t offset = (uintptr_t)indices[i];
+		// Copy adjacent spans together, preserving the original draw order.
+		while (i + 1 < draws && count[i + 1] && (uintptr_t)indices[i + 1] == offset + n) {
+			++i;
+			n += width * count[i];
+		}
+		const uint8_t *src = (const uint8_t *)ebo->ptr + offset;
+		// A sprite uses six U16 or six U32 indices. Constant sizes let
+		// the compiler inline these copies without assuming word alignment.
+		if (n == 12)
+			memcpy(dst + at, src, 12);
+		else if (n == 24)
+			memcpy(dst + at, src, 24);
+		else
+			memcpy(dst + at, src, n);
 		at += n;
 	}
 	submitBatch(mode, (uint16_t *)dst, total, ranges, width == 4 ? FLUX_TEMP32 : FLUX_TEMP);
