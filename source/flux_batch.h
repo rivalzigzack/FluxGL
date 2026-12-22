@@ -29,7 +29,7 @@ static inline int32_t fluxContiguousCount(uint32_t mode, const int32_t *first,
 // Four-vertex strips use triangles 012 and 213. Reuse any aligned subrange.
 #define FLUX_SPRITES 2048
 static inline int fluxSpriteRange(uint32_t mode, const int32_t *first, const int32_t *count, int32_t draws) {
-	if (mode != GL_TRIANGLE_STRIP || draws < 2 || draws > FLUX_SPRITES ||
+	if (mode != GL_TRIANGLE_STRIP || draws < 2 || draws > FLUX_SPRITES || !first || !count ||
 	    first[0] < 0 || first[0] % 4 || first[0] > 4 * (FLUX_SPRITES - draws))
 		return 0;
 	for (int32_t i = 0; i < draws; ++i) {
@@ -39,9 +39,9 @@ static inline int fluxSpriteRange(uint32_t mode, const int32_t *first, const int
 	return 1;
 }
 
-static inline void fluxBuildSprites(uint16_t *dst) {
-	for (unsigned i = 0; i < FLUX_SPRITES; ++i) {
-		uint16_t base = 4*i;
+static inline void fluxBuildSpriteSpan(uint16_t *dst, unsigned first, unsigned draws) {
+	for (unsigned i = 0; i < draws; ++i) {
+		uint16_t base = first + 4*i;
 		*dst++ = base;
 		*dst++ = base+1;
 		*dst++ = base+2;
@@ -49,6 +49,16 @@ static inline void fluxBuildSprites(uint16_t *dst) {
 		*dst++ = base+1;
 		*dst++ = base+3;
 	}
+}
+
+static inline void fluxBuildSprites(uint16_t *dst) {
+	fluxBuildSpriteSpan(dst, 0, FLUX_SPRITES);
+}
+
+static inline uint32_t fluxOutputMode(uint32_t mode) {
+	if (mode == GL_LINE_LOOP || mode == GL_LINE_STRIP)
+		return GL_LINES;
+	return mode == GL_TRIANGLE_FAN ? GL_TRIANGLES : mode;
 }
 
 // Accept one immutable glMultiDrawArrays batch. Zero means use the original path.
@@ -59,11 +69,24 @@ static inline uint32_t fluxIndexCount(uint32_t mode, const int32_t *first,
 		return 0;
 	uint32_t total = 0;
 	for (int32_t i = 0; i < draws; ++i) {
-		if (first[i] < 0 || count[i] < 2 || count[i] > 65536 ||
+		if (first[i] < 0 || count[i] < (mode == GL_POINTS ? 1 : 2) || count[i] > 65536 ||
 		    first[i] > 65536 - count[i])
 			return 0;
 		uint32_t n = count[i];
 		switch (mode) {
+		case GL_POINTS:
+			total += n;
+			break;
+		case GL_LINES:
+			if (n % 2)
+				return 0;
+			total += n;
+			break;
+		case GL_TRIANGLE_FAN:
+			if (n < 3)
+				return 0;
+			total += 3 * (n - 2);
+			break;
 		case GL_TRIANGLES:
 			if (n % 3 != 0)
 				return 0;
@@ -96,6 +119,15 @@ static inline void fluxWriteIndices(uint16_t *dst, uint32_t mode, const int32_t 
 	for (int32_t i = 0; i < draws; ++i) {
 		uint32_t start = first[i];
 		uint32_t n = count[i];
+		if (mode == GL_TRIANGLE_FAN) {
+			// Each fan has its own pivot. Never bridge two ranges.
+			for (uint32_t j = 1; j + 1 < n; ++j) {
+				dst[lane++] = (uint16_t)start;
+				dst[lane++] = (uint16_t)(start + j);
+				dst[lane++] = (uint16_t)(start + j + 1);
+			}
+			continue;
+		}
 		if (mode == GL_LINE_LOOP || mode == GL_LINE_STRIP) {
 			uint32_t segments = mode == GL_LINE_LOOP ? n : n - 1;
 			for (uint32_t j = 0; j < segments; ++j) {

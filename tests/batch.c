@@ -7,11 +7,52 @@
 #define GL_LINE_STRIP 3
 #define GL_TRIANGLES 4
 #define GL_TRIANGLE_STRIP 5
+#define GL_TRIANGLE_FAN 6
 #include "../source/flux_batch.h"
 
 static uint16_t indices[16385];
 
+static void testRanges(void) {
+	int32_t f[] = {65533, 12, 0}, c[] = {3, 4, 5};
+	assert(fluxOutputMode(GL_TRIANGLE_FAN) == GL_TRIANGLES);
+	assert(fluxOutputMode(GL_POINTS) == GL_POINTS);
+	assert(fluxOutputMode(GL_LINES) == GL_LINES);
+	for (int n = 3; n <= 256; ++n) {
+		c[1] = n;
+		unsigned total = fluxIndexCount(GL_TRIANGLE_FAN, f, c, 3);
+		assert(total == 3u * (n + 2));
+		indices[total] = 123;
+		fluxWriteIndices(indices, GL_TRIANGLE_FAN, f, c, 3);
+		unsigned k = 0;
+		for (int i = 0; i < 3; ++i)
+			for (int j = 2; j < c[i]; ++j) {
+				assert(indices[k++] == f[i]);
+				assert(indices[k++] == f[i]+j-1);
+				assert(indices[k++] == f[i]+j);
+			}
+		assert(k == total && indices[k] == 123);
+	}
+	c[1] = 5462;
+	assert(fluxIndexCount(GL_TRIANGLE_FAN, f, c, 2) == 16383);
+	c[1]++;
+	assert(!fluxIndexCount(GL_TRIANGLE_FAN, f, c, 2));
+	c[1] = 2;
+	assert(!fluxIndexCount(GL_TRIANGLE_FAN, f, c, 2));
+	assert(!fluxIndexCount(GL_LINES, f, c, 2));
+	c[0] = 2;
+	assert(fluxIndexCount(GL_LINES, f, c, 2) == 4);
+	fluxWriteIndices(indices, GL_LINES, f, c, 2);
+	assert(indices[0] == 65533 && indices[1] == 65534 && indices[2] == 12 && indices[3] == 13);
+	f[0] = 65535;
+	c[0] = 1;
+	assert(fluxIndexCount(GL_POINTS, f, c, 2) == 3);
+	fluxWriteIndices(indices, GL_POINTS, f, c, 2);
+	assert(indices[0] == 65535 && indices[1] == 12 && indices[2] == 13);
+	assert(!fluxSpriteRange(GL_TRIANGLE_STRIP, NULL, NULL, 2));
+}
+
 int main(void) {
+	testRanges();
 	uint16_t sprites[6 * FLUX_SPRITES];
 	fluxBuildSprites(sprites);
 	for (int i = 0; i < FLUX_SPRITES; ++i) {
@@ -87,5 +128,5 @@ int main(void) {
 	first[0] = -1;
 	assert(!fluxIndexCount(GL_LINE_STRIP, first, count, 2));
 	assert(!fluxIndexCount(GL_TRIANGLES, NULL, NULL, 0));
-	puts("PASS: 784 strip combinations, winding, edges, triangles and limits");
+	puts("PASS: 784 strip combinations, 254 fan cases, points, lines, winding and limits");
 }

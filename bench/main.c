@@ -6,7 +6,8 @@
 enum { STRIPS = 512, WARMUP = 60, SAMPLES = 240 };
 static GLint first[STRIPS];
 static GLsizei count[STRIPS];
-static float vertices[STRIPS][8];
+static float vertices[2 * STRIPS][8];
+static GLint fan_first[STRIPS];
 
 static GLuint compile(GLenum type, const char *source, FILE *log) {
 	GLuint shader = glCreateShader(type);
@@ -67,6 +68,10 @@ static int setup(FILE *log) {
 			vertices[i][2*j] = x + (j & 1) * 0.05f;
 			vertices[i][2*j+1] = y + (j >> 1) * 0.10f;
 		}
+		// Reorder strip corners to walk the boundary of the same rectangle.
+		for (int j = 0; j < 8; ++j)
+			vertices[STRIPS+i][j] = vertices[i][j < 4 ? j : (j ^ 2)];
+		fan_first[i] = (STRIPS+i) * 4;
 		first[i] = i * 4;
 		count[i] = 4;
 	}
@@ -80,7 +85,7 @@ static int setup(FILE *log) {
 }
 
 int main(void) {
-	FILE *log = fopen("ux0:data/fluxgl02.csv", "w");
+	FILE *log = fopen("ux0:data/fluxgl03.csv", "w");
 	if (!log)
 		return 1;
 	vglInitExtended(0, 960, 544, 4 << 20, SCE_GXM_MULTISAMPLE_NONE);
@@ -94,17 +99,22 @@ int main(void) {
 	}
 	fprintf(log, "pass,mode,frame,submit_us,finish_us,merged_ranges,batches,fallbacks,sprites,skipped_programs,skipped_textures,index_bytes,gl_error\n");
 	// Mirrored passes: individual draws, cache only, automatic run, explicit multi-draw.
-	const int modes[] = {0, 1, 2, 3, 3, 2, 1, 0};
-	for (int pass = 0; pass < 8; ++pass) {
+	const int modes[] = {0, 1, 2, 3, 4, 5, 5, 4, 3, 2, 1, 0};
+	for (int pass = 0; pass < 12; ++pass) {
 		int mode = modes[pass];
-		vglSetBatching(mode >= 2);
+		vglSetBatching(mode >= 2 && mode != 4);
 		vglSetBindingCache(mode >= 1);
 		for (int frame = -WARMUP; frame < SAMPLES; ++frame) {
 			vglGetBatchStats(NULL, GL_TRUE);
 			vglGetFluxStats(NULL, GL_TRUE);
 			glClear(GL_COLOR_BUFFER_BIT);
 			uint32_t start = sceKernelGetProcessTimeLow();
-			if (mode == 3) {
+			if (mode == 5) {
+				glMultiDrawArrays(GL_TRIANGLE_FAN, fan_first, count, STRIPS);
+			} else if (mode == 4) {
+				for (int i = 0; i < STRIPS; ++i)
+					glDrawArrays(GL_TRIANGLE_FAN, fan_first[i], count[i]);
+			} else if (mode == 3) {
 				glMultiDrawArrays(GL_TRIANGLE_STRIP, first, count, STRIPS);
 			} else {
 				if (mode == 2)
