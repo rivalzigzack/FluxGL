@@ -899,6 +899,10 @@ void vglSetElementCopyBudget(uint32_t bytes);
 typedef struct VglPreparedBatch VglPreparedBatch;
 VglPreparedBatch *vglPrepareArrayBatch(GLenum mode, const GLint *first, const GLsizei *count,
                                         GLsizei draws, uint32_t byte_budget);
+// Snapshot the currently bound EBO. offsets are byte offsets, not client pointers.
+VglPreparedBatch *vglPrepareElementBatch(GLenum mode, const GLsizei *count, GLenum type,
+                                          const GLvoid *const *offsets, GLsizei draws, uint32_t byte_budget);
+uint32_t vglPreparedBatchBytes(const VglPreparedBatch *batch);
 void vglDrawPreparedBatch(const VglPreparedBatch *batch);
 GLboolean vglDestroyPreparedBatch(VglPreparedBatch **batch);
 // FluxGL 0.2, 2026-12-22. Only glDrawArrays calls inside a fixed-state run.
