@@ -578,6 +578,8 @@ void glDrawElements(GLenum mode, GLsizei count, GLenum type, const GLvoid *gl_in
 	restore_polygon_mode(gxm_p);
 }
 
+#include "flux_elements.inc"
+
 void glMultiDrawElements(GLenum mode, const GLsizei *count, GLenum type, const GLvoid *const *indices, GLsizei drawcount) {
 	THREAD_SAFE()
 
@@ -586,7 +588,19 @@ void glMultiDrawElements(GLenum mode, const GLsizei *count, GLenum type, const G
 		SET_GL_ERROR_WITH_VALUE(GL_INVALID_VALUE, drawcount)
 	}
 #endif
-	// TODO: This could be optimized by avoiding double state change checks.
+	if (batch_enabled && drawcount > 1) {
+		if (!count || !indices) {
+			SET_GL_ERROR(GL_INVALID_VALUE)
+		}
+		vbo *ebo = (vbo *)cur_vao->index_array_unit;
+		if (ebo && canBatchArrays() && phase != MODEL_CREATION &&
+		    (type == GL_UNSIGNED_SHORT || type == GL_UNSIGNED_INT) &&
+		    (mode == GL_TRIANGLES || mode == GL_LINES || mode == GL_POINTS)) {
+			fluxDrawElementsRuns(ebo, mode, count, type, indices, drawcount);
+			return;
+		}
+		batch_stats.fallbacks++;
+	}
 	for (GLsizei i = 0; i < drawcount; i++) {
 		// Empty draws are legal in GL but glDrawElements would flag them as an error
 		if (count[i] != 0) {
