@@ -51,15 +51,15 @@ static int setup(FILE *log) {
 		tile[i][3] = 255;
 	}
 	VglUpload upload = {1, 8, 8, tile};
-	uint32_t ticket;
-	GLuint atlas;
-	if (!vglQueueRGBA8(&upload) || !vglConsumeRGBA8(sizeof(tile), &ticket, &atlas) ||
-	    ticket != 1 || !atlas) {
+	VglUploadResult result[2];
+	if (!vglQueueRGBA8(&upload) || vglNextRGBA8Bytes() != sizeof(tile) ||
+	    vglDrainRGBA8(sizeof(tile), result, 2) != 1 ||
+	    result[0].ticket != 1 || !result[0].texture_id) {
 		fprintf(log, "Texture upload failed\n");
 		return 0;
 	}
 	glActiveTexture(GL_TEXTURE0);
-	glBindTexture(GL_TEXTURE_2D, atlas);
+	glBindTexture(GL_TEXTURE_2D, result[0].texture_id);
 	glUniform1i(glGetUniformLocation(program, "atlas"), 0);
 	for (int i = 0; i < STRIPS; ++i) {
 		float x = (i % 32 + 0.1f) / 16.f - 1.f;
@@ -85,7 +85,7 @@ static int setup(FILE *log) {
 }
 
 int main(void) {
-	FILE *log = fopen("ux0:data/fluxgl03.csv", "w");
+	FILE *log = fopen("ux0:data/fluxgl04.csv", "w");
 	if (!log)
 		return 1;
 	vglInitExtended(0, 960, 544, 4 << 20, SCE_GXM_MULTISAMPLE_NONE);
@@ -97,10 +97,16 @@ int main(void) {
 		fclose(log);
 		return 2;
 	}
+	VglPreparedBatch *prepared = vglPrepareArrayBatch(GL_TRIANGLE_FAN, fan_first, count, STRIPS, 8192);
+	if (!prepared) {
+		fprintf(log, "Cannot prepare fan indices\\n");
+		fclose(log);
+		return 3;
+	}
 	fprintf(log, "pass,mode,frame,submit_us,finish_us,merged_ranges,batches,fallbacks,sprites,skipped_programs,skipped_textures,index_bytes,gl_error\n");
 	// Mirrored passes: individual draws, cache only, automatic run, explicit multi-draw.
-	const int modes[] = {0, 1, 2, 3, 4, 5, 5, 4, 3, 2, 1, 0};
-	for (int pass = 0; pass < 12; ++pass) {
+	const int modes[] = {0, 1, 2, 3, 4, 5, 6, 6, 5, 4, 3, 2, 1, 0};
+	for (int pass = 0; pass < 14; ++pass) {
 		int mode = modes[pass];
 		vglSetBatching(mode >= 2 && mode != 4);
 		vglSetBindingCache(mode >= 1);
@@ -109,7 +115,9 @@ int main(void) {
 			vglGetFluxStats(NULL, GL_TRUE);
 			glClear(GL_COLOR_BUFFER_BIT);
 			uint32_t start = sceKernelGetProcessTimeLow();
-			if (mode == 5) {
+			if (mode == 6) {
+				vglDrawPreparedBatch(prepared);
+			} else if (mode == 5) {
 				glMultiDrawArrays(GL_TRIANGLE_FAN, fan_first, count, STRIPS);
 			} else if (mode == 4) {
 				for (int i = 0; i < STRIPS; ++i)
@@ -143,5 +151,5 @@ int main(void) {
 		fflush(log);
 	}
 	fclose(log);
-	return 0;
+	return vglDestroyPreparedBatch(&prepared) ? 0 : 4;
 }

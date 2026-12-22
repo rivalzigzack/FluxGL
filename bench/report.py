@@ -3,18 +3,18 @@ import csv
 import sys
 from statistics import median
 
-MODES = (0, 1, 2, 3, 4, 5, 5, 4, 3, 2, 1, 0)
+MODES = (0, 1, 2, 3, 4, 5, 6, 6, 5, 4, 3, 2, 1, 0)
 FIELDS = "pass mode frame submit_us finish_us merged_ranges batches fallbacks sprites skipped_programs skipped_textures index_bytes gl_error".split()
 
 
 def read_passes(stream):
     rows = csv.DictReader(stream)
     if rows.fieldnames != FIELDS:
-        raise ValueError("Expected a FluxGL 0.3 CSV header. Check the setup log.")
+        raise ValueError("Expected a FluxGL 0.4 CSV header. Check the setup log.")
     results = []
     for p, mode in enumerate(MODES):
         submit, finish = [], []
-        merged = int(mode in (2, 3, 5))
+        merged = int(mode in (2, 3, 5, 6))
         for frame in range(240):
             row = next(rows, None)
             if not row or None in row or None in row.values():
@@ -41,7 +41,7 @@ def read_passes(stream):
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("Usage: python report.py fluxgl03.csv")
+        sys.exit("Usage: python report.py fluxgl04.csv")
     try:
         with open(sys.argv[1], newline="", encoding="utf-8-sig") as file:
             passes = read_passes(file)

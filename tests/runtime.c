@@ -14,6 +14,7 @@
 #define SCE_GXM_MAX_TEXTURE_UNITS 16
 typedef unsigned GLuint;
 typedef int GLboolean;
+typedef struct { uint32_t ticket, bytes; GLuint texture_id; } VglUploadResult;
 typedef struct { uint32_t ticket; int width, height; const void *pixels; } VglUpload;
 typedef struct { uint32_t sprite_batches, sprite_quads, skipped_textures, skipped_programs; } VglFluxStats;
 typedef int SceGxmVertexProgram, SceGxmFragmentProgram;
@@ -79,5 +80,22 @@ int main(void) {
 		}
 		assert(!vglConsumeRGBA8(16, &ticket, &id));
 	}
-	puts("PASS: descriptor edits, invalidation, retry, FIFO, budget, failed uploads");
+	VglUploadResult out[4];
+	head = tail = UINT32_MAX - 1;
+	assert(!vglNextRGBA8Bytes());
+	for (int i = 1; i <= 4; ++i) {
+		job.ticket = job.width = i;
+		assert(vglQueueRGBA8(&job));
+	}
+	assert(!vglDrainRGBA8(100, NULL, 4) && !vglDrainRGBA8(100, out, 0));
+	assert(vglNextRGBA8Bytes() == 8);
+	assert(vglDrainRGBA8(47, out, 4) == 2);
+	assert(out[0].ticket == 1 && out[1].ticket == 2 && out[1].bytes == 16);
+	assert(vglNextRGBA8Bytes() == 24);
+	fail = 1;
+	assert(vglDrainRGBA8(56, out, 1) == 1 && !out[0].texture_id && out[0].ticket == 3);
+	fail = 0;
+	assert(vglDrainRGBA8(32, out, 4) == 1 && out[0].texture_id && out[0].ticket == 4);
+	assert(!vglNextRGBA8Bytes());
+	puts("PASS: multi-upload, rollover, descriptor edits, invalidation, retry, FIFO, budget, failed uploads");
 }

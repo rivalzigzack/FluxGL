@@ -315,7 +315,9 @@ static GLboolean canBatchArrays(void) {
 #endif
 }
 
-static void submitBatch(GLenum mode, uint16_t *indices, GLsizei size, GLsizei draws, GLboolean reused) {
+enum FluxIndexSource { FLUX_TEMP, FLUX_SPRITE_TABLE, FLUX_PREPARED };
+
+static void submitBatch(GLenum mode, uint16_t *indices, GLsizei size, GLsizei draws, enum FluxIndexSource source) {
 	GLenum output = fluxOutputMode(mode);
 	SceGxmPrimitiveType primitive;
 	gl_primitive_to_gxm(output, primitive, size);
@@ -325,15 +327,17 @@ static void submitBatch(GLenum mode, uint16_t *indices, GLsizei size, GLsizei dr
 		batch_stats.batches++;
 		batch_stats.source_draws += draws;
 		batch_stats.submitted_draws++;
-		if (reused) {
+		if (source == FLUX_SPRITE_TABLE) {
 			flux_stats.sprite_batches++;
 			flux_stats.sprite_quads += draws;
-		} else {
+		} else if (source == FLUX_TEMP) {
 			batch_stats.index_bytes += size * sizeof(uint16_t);
 		}
 	}
 	restore_polygon_mode(primitive);
 }
+
+#include "flux_prepared.inc"
 
 void glMultiDrawArrays(GLenum mode, const GLint *first, const GLsizei *count, GLsizei drawcount) {
 	THREAD_SAFE()
@@ -368,7 +372,7 @@ void glMultiDrawArrays(GLenum mode, const GLint *first, const GLsizei *count, GL
 						fluxBuildSprites(sprite_indices);
 				}
 				if (sprite_indices) {
-					submitBatch(GL_TRIANGLES, sprite_indices + first[0] / 4 * 6, drawcount * 6, drawcount, GL_TRUE);
+					submitBatch(GL_TRIANGLES, sprite_indices + first[0] / 4 * 6, drawcount * 6, drawcount, FLUX_SPRITE_TABLE);
 					return;
 				}
 			}
@@ -386,7 +390,7 @@ void glMultiDrawArrays(GLenum mode, const GLint *first, const GLsizei *count, GL
 			uint16_t *indices = gpu_alloc_mapped_temp((size * sizeof(uint16_t) + 3u) & ~3u);
 			if (indices) {
 				fluxWriteIndices(indices, mode, first, count, drawcount);
-				submitBatch(mode, indices, size, drawcount, GL_FALSE);
+				submitBatch(mode, indices, size, drawcount, FLUX_TEMP);
 				return;
 			}
 		}
