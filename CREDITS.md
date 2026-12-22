@@ -33,8 +33,10 @@ The original source files contain the detailed notices and contributor lists. Li
 | [Texture swizzling](source/utils/texture_swizzler.cpp) | Fabian Giesen’s [Morton code implementation](https://fgiesen.wordpress.com/2009/12/13/decoding-morton-codes/) |
 | [xxHash](source/utils/xxhash_utils.h) | Yann Collet and the xxHash contributors, including the HighwayHash reference in the header |
 | [Preprocessor](source/utils/preprocessor/preprocessor.cpp) and [shader parameter queries](source/utils/shacccg_paramquery.h) | [john-blackburn/preprocessor](https://github.com/john-blackburn/preprocessor) and [SonicMastr/Pigs-In-A-Blanket](https://github.com/SonicMastr/Pigs-In-A-Blanket) |
-| [Debug font](source/utils/font_utils.h) and [power-of-two rounding](source/shared.h) | [Linux 6×10 font contributors](https://github.com/torvalds/linux/tree/master/lib/fonts) and Sean Eron Anderson’s [Bit Twiddling Hacks](https://graphics.stanford.edu/~seander/bithacks.html#RoundUpPowerOf2) |
+| [Power-of-two rounding](source/shared.h) | Sean Eron Anderson’s [Bit Twiddling Hacks](https://graphics.stanford.edu/~seander/bithacks.html#RoundUpPowerOf2) |
 | [Gears](https://github.com/Rinnegatamante/vitaGL/blob/0346b5fb3c2dbaef4cc8ab55073a4bf8dbdd2c9c/samples/glesgear/main.c), camera, skybox, SSAO, lighting and [uniform buffer](https://github.com/Rinnegatamante/vitaGL/blob/0346b5fb3c2dbaef4cc8ab55073a4bf8dbdd2c9c/samples/uniform_buffers/main.c) examples | Brian Paul, Joey de Vries and [LearnOpenGL](https://learnopengl.com/), and the [Packt uniform block example](https://subscription.packtpub.com/book/game-development/9781782167020/1/ch01lvl1sec18/using-uniform-blocks-and-uniform-buffer-objects) |
+
+Earlier revisions inherited the [Linux 6×10 font](https://github.com/torvalds/linux/blob/master/lib/fonts/font_6x10.c) from vitaGL. The 1.0.1 beta replaces it with [original FluxGL glyphs](source/utils/font_utils.h).
 
 ## Tools, references and notices
 
