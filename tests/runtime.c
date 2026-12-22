@@ -12,6 +12,7 @@
 #define TEX_VALID 2
 #define GXM_TEX_MAX_SIZE 4096
 #define SCE_GXM_MAX_TEXTURE_UNITS 16
+#define SCE_GXM_MAX_VERTEX_STREAMS 16
 typedef unsigned GLuint;
 typedef int GLboolean;
 typedef struct { uint32_t ticket, bytes; GLuint texture_id; } VglUploadResult;
@@ -33,10 +34,67 @@ static void fakeUpload(const void *p) {
 	texture_slots[1].status = fail ? 0 : TEX_VALID;
 	texture_slots[1].data = p;
 }
+static unsigned stream_calls, last_slot;
+static const void *bound;
+static int fakeStream(unsigned slot, const void *address) {
+	stream_calls++;
+	last_slot = slot;
+	bound = address;
+	return fail;
+}
+#define sceGxmSetVertexStream(ctx, slot, p) fakeStream(slot, p)
+#include "../source/flux_stream.h"
 #include "../source/flux_bind.c"
 #include "../source/flux_upload.c"
 
+static void testStreams(void) {
+	int data[2] = {0, 0};
+	fluxStream(0, data);
+	fluxStream(0, data);
+	assert(stream_calls == 2 && !vglGetSkippedStreams(0));
+	vglSetStreamCache(1);
+	for (int i = 0; i < 512; i++)
+		fluxStream(0, data);
+	assert(stream_calls == 3 && vglGetSkippedStreams(1) == 511);
+	assert(!vglGetSkippedStreams(0));
+	fluxStream(1, data);
+	assert(last_slot == 1 && stream_calls == 4);
+	fluxStream(0, data+1);
+	assert(bound == data+1 && stream_calls == 5);
+	fail = 1;
+	fluxStream(0, data);
+	fail = 0;
+	fluxStream(0, data+1);
+	assert(stream_calls == 7);
+	fluxStream(0, NULL);
+	fluxStream(0, NULL);
+	fluxStream(16, data);
+	fluxStream(16, data);
+	assert(stream_calls == 11);
+	vglInvalidateBindings();
+	fluxStream(1, data);
+	assert(stream_calls == 12);
+	fluxVertex(data);
+	fluxStream(1, data);
+	fluxVertex(data);
+	fluxStream(1, data);
+	assert(stream_calls == 13 && vglGetSkippedStreams(1) == 1);
+	fluxVertex(data+1);
+	fluxStream(1, data);
+	assert(stream_calls == 14);
+	vglSetStreamCache(0);
+	fluxStream(1, data);
+	vglSetStreamCache(1);
+	fluxStream(1, data);
+	assert(stream_calls == 16);
+	vglSetStreamCache(0);
+	vglInvalidateBindings();
+	programs = 0;
+	puts("PASS: stream slots, 511 skips, pointer changes, failure retry, program and scene reset");
+}
+
 int main(void) {
+	testStreams();
 	SceGxmTexture tex = {{1,2,3,4}};
 	int shader = 4;
 	vglSetBindingCache(1);

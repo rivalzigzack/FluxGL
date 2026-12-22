@@ -3,27 +3,30 @@ import csv
 import sys
 from statistics import median
 
-MODES = (0, 1, 2, 3, 4, 5, 6, 6, 5, 4, 3, 2, 1, 0)
-FIELDS = "pass mode frame submit_us finish_us merged_ranges batches fallbacks sprites skipped_programs skipped_textures index_bytes gl_error".split()
+MODES = (0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 7, 6, 5, 4, 3, 2, 1, 0)
+FIELDS = "pass mode frame submit_us finish_us merged_ranges batches fallbacks sprites skipped_programs skipped_textures index_bytes skipped_streams gl_error".split()
 
 
 def read_passes(stream):
     rows = csv.DictReader(stream)
     if rows.fieldnames != FIELDS:
-        raise ValueError("Expected a FluxGL 0.4 CSV header. Check the setup log.")
+        raise ValueError("Expected a FluxGL 0.5 CSV header. Check the setup log.")
     results = []
     for p, mode in enumerate(MODES):
         submit, finish = [], []
         merged = int(mode in (2, 3, 5, 6))
         for frame in range(240):
             row = next(rows, None)
+            if row and row.get("pass", "").startswith("Frame mismatch"):
+                raise ValueError(row["pass"])
             if not row or None in row or None in row.values():
                 raise ValueError(f"Incomplete data at pass {p}, frame {frame}")
             r = {k: int(v) for k, v in row.items()}
             expected = dict(mode=mode, frame=frame, gl_error=0, fallbacks=0,
                             batches=merged, merged_ranges=512 * merged,
                             sprites=512 if mode in (2, 3) else 0,
-                            index_bytes=6144 if mode == 5 else 0)
+                            index_bytes=6144 if mode == 5 else 0,
+                            skipped_streams=511 if mode == 8 else 0)
             expected["pass"] = p
             for key, value in expected.items():
                 if r[key] != value:
@@ -41,7 +44,7 @@ def read_passes(stream):
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("Usage: python report.py fluxgl04.csv")
+        sys.exit("Usage: python report.py fluxgl05.csv")
     try:
         with open(sys.argv[1], newline="", encoding="utf-8-sig") as file:
             passes = read_passes(file)

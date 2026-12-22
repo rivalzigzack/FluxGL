@@ -1488,7 +1488,7 @@ void _glDrawArrays_FixedFunctionIMPL(GLint first, GLsizei count) {
 #endif
 				}
 			}
-			sceGxmSetVertexStream(gxm_context, j++, ptr);
+			fluxStream(j++, ptr);
 		}
 	}
 #ifdef HAVE_PROFILING
@@ -1636,7 +1636,7 @@ void _glMultiDrawArrays_FixedFunctionIMPL(SceGxmPrimitiveType gxm_p, uint16_t *i
 	
 	for (int i = 0; i < drawcount; i++) {
 		for (int z = 0; z < j; z++) {
-			sceGxmSetVertexStream(gxm_context, z, ptrs[z] + (first[i] - lowest) * strides[z]);
+			fluxStream(z, ptrs[z] + (first[i] - lowest) * strides[z]);
 		}
 		sceGxmDraw(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U16, idx_ptr, count[i]);
 	}
@@ -1812,7 +1812,7 @@ void _glDrawElements_FixedFunctionIMPL(uint16_t *idx_buf, GLsizei count, uint32_
 #endif
 			}
 		}
-		sceGxmSetVertexStream(gxm_context, i, ptr);
+		fluxStream(i, ptr);
 	}
 #ifdef HAVE_PROFILING
 	ffp_draw_profiler_cnt += sceKernelGetProcessTimeLow() - draw_start;
@@ -2872,7 +2872,7 @@ void glEnd(void) {
 
 	// Uploading vertex streams and performing the draw
 	for (int i = 0; i < ffp_vertex_num_params; i++) {
-		sceGxmSetVertexStream(gxm_context, i, legacy_pool);
+		fluxStream(i, legacy_pool);
 	}
 
 	uint16_t *ptr;

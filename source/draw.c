@@ -805,14 +805,14 @@ void vglDrawObjects(GLenum mode, GLsizei count) {
 			texture_slots[tex_unit->tex_id[0]].last_frame = vgl_framecount;
 #endif
 			fluxTexture(0, &texture_slots[tex_unit->tex_id[0]].gxm_tex);
-			sceGxmSetVertexStream(gxm_context, 1, texture_object);
+			fluxStream(1, texture_object);
 			if (ffp_vertex_num_params > 2) {
-				sceGxmSetVertexStream(gxm_context, 2, color_object);
+				fluxStream(2, color_object);
 			}
 		} else if (ffp_vertex_num_params > 1) {
-			sceGxmSetVertexStream(gxm_context, 1, color_object);
+			fluxStream(1, color_object);
 		}
-		sceGxmSetVertexStream(gxm_context, 0, vertex_object);
+		fluxStream(0, vertex_object);
 		sceGxmDraw(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U16, index_object, count);
 	}
 

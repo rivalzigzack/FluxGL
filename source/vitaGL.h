@@ -903,6 +903,9 @@ GLboolean vglDestroyPreparedBatch(VglPreparedBatch **batch);
 void vglBeginArrayBatch(void);
 void vglEndArrayBatch(void);
 void vglSetBindingCache(GLboolean enabled);
+// Independent, opt-in cache for repeated GXM vertex stream addresses.
+void vglSetStreamCache(GLboolean enabled);
+uint32_t vglGetSkippedStreams(GLboolean reset);
 void vglInvalidateBindings(void);
 void vglSetVramReserve(uint32_t bytes);
 // Single producer, single render-thread consumer. Borrow pixels until completion.
