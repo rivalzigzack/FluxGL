@@ -1646,6 +1646,8 @@ void _glMultiDrawArrays_FixedFunctionIMPL(SceGxmPrimitiveType gxm_p, uint16_t *i
 #endif
 }
 
+#include "flux_ffp.inc"
+
 void _glDrawElements_FixedFunctionIMPL(uint16_t *idx_buf, GLsizei count, uint32_t top_idx, uint32_t base_idx, SceGxmIndexSource index_type) {
 	uint8_t mask_state = reload_ffp_shaders(NULL, NULL, index_type);
 #ifdef HAVE_PROFILING
@@ -1672,7 +1674,7 @@ void _glDrawElements_FixedFunctionIMPL(uint16_t *idx_buf, GLsizei count, uint32_
 					break;
 				}
 #ifndef DRAW_SPEEDHACK
-				if (!ffp_vertex_attrib_vbo[tex_id]) {
+				if (fluxNeedsClientRange(tex_id)) {
 					is_full_vbo = GL_FALSE;
 				}
 #endif
@@ -1681,7 +1683,7 @@ void _glDrawElements_FixedFunctionIMPL(uint16_t *idx_buf, GLsizei count, uint32_
 #endif
 			{
 #ifndef DRAW_SPEEDHACK
-				if (!ffp_vertex_attrib_vbo[i]) {
+				if (fluxNeedsClientRange(i)) {
 					is_full_vbo = GL_FALSE;
 				}
 #endif

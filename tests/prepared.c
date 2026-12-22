@@ -9,7 +9,7 @@ typedef struct { void *ptr; int32_t size; int mapped; } vbo;
 static struct TestVAO { uintptr_t index_array_unit; } vao, *cur_vao = &vao;
 #define OFF(x) ((const void *)(uintptr_t)(x))
 enum { GL_POINTS, GL_LINES, GL_LINE_LOOP, GL_LINE_STRIP, GL_TRIANGLES,
-       GL_TRIANGLE_STRIP, GL_TRIANGLE_FAN, GL_QUADS, FLUX_PREPARED, FLUX_PREPARED32, GL_UNSIGNED_SHORT, GL_UNSIGNED_INT, GL_INVALID_OPERATION };
+       GL_TRIANGLE_STRIP, GL_TRIANGLE_FAN, GL_QUADS, FLUX_PREPARED, FLUX_PREPARED32, GL_UNSIGNED_SHORT, GL_UNSIGNED_INT, GL_UNSIGNED_BYTE, GL_INVALID_OPERATION };
 #define GL_TRUE 1
 #define GL_FALSE 0
 #define THREAD_SAFE()
@@ -22,8 +22,15 @@ typedef uint32_t GLenum;
 typedef struct VglPreparedBatch VglPreparedBatch;
 static int recording, frame_elem_purge_idx, fail, error, calls, eligible = 1;
 static void *pending;
-static int canBatchArrays(void) { return eligible; }
+static int fluxCanReplay(void) { return eligible; }
 static void submitBatch(GLenum mode, uint16_t *idx, GLsizei n, GLsizei draws, int src) {
+	if (mode == GL_POINTS) {
+		assert(src == FLUX_PREPARED && n == 256 && draws == 1);
+		for (int i = 0; i < n; ++i)
+			assert(idx[i] == i);
+		++calls;
+		return;
+	}
 	if (mode == GL_TRIANGLES) {
 		assert(draws == 3 && n == 9);
 		const uint32_t ids[] = {3,4,5,0,1,2,3,4,5};
@@ -46,6 +53,7 @@ static void submitBatch(GLenum mode, uint16_t *idx, GLsizei n, GLsizei draws, in
 	++calls;
 }
 #include "../source/flux_batch.h"
+#include "../source/flux_widen.inc"
 #include "../source/flux_prepared.inc"
 
 static void testSnapshot(unsigned width) {
@@ -124,7 +132,40 @@ static void testLimits(void) {
 	puts("PASS: 512 reversed spans, 6160 bytes, full and oversized snapshots");
 }
 
+static void testBytes(void) {
+	uint8_t bytes[257] = {0};
+	for (int i = 0; i < 256; ++i)
+		bytes[i+1] = i;
+	vbo ebo = {bytes, sizeof(bytes), 0};
+	vao.index_array_unit = (uintptr_t)&ebo;
+	GLsizei n[] = {256,0,3};
+	const void *off[] = {OFF(1), OFF(UINTPTR_MAX), OFF(254)};
+	#define SNAP(k,b) vglPrepareElementBatch(GL_POINTS,n,GL_UNSIGNED_BYTE,off,k,b)
+	assert(!SNAP(0,528) && !SNAP(1,527));
+	n[0] = 257;
+	assert(!SNAP(1,1024));
+	n[0] = 256;
+	VglPreparedBatch *b = SNAP(3,536);
+	assert(b && b->draws == 2 && b->size == 259 && b->indices[256] == 253 && b->indices[258] == 255);
+	assert(vglDestroyPreparedBatch(&b));
+	free(pending);
+	pending = NULL;
+	b = SNAP(1,528);
+	assert(b && vglPreparedBatchBytes(b) == 528);
+	#undef SNAP
+	memset(bytes,0,sizeof(bytes));
+	vao.index_array_unit = 0;
+	vglDrawPreparedBatch(b);
+	assert(calls == 1 && !error);
+	calls = 0;
+	assert(vglDestroyPreparedBatch(&b));
+	free(pending);
+	pending = NULL;
+	puts("PASS: expanded U8 budget, odd offsets, single range, immutable replay");
+}
+
 int main(void) {
+	testBytes();
 	testLimits();
 	testSnapshot(2);
 	testSnapshot(4);

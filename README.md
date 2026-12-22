@@ -8,18 +8,38 @@ Imagine a game drawing 512 tiles from one texture atlas. The tiles share a shade
 
 Whether that saves time depends on the game. If the order changes every frame, copying indices might cost more than it saves. That's why the optimizations are optional and why the project includes a comparison against upstream vitaGL.
 
-## [1.0.4 beta](https://github.com/rivalzigzack/FluxGL/releases/tag/v1.0.4-beta)
+## 1.1.0 RC1
 
-When a shader uses one vertex attribute, repeated draws can now bind a cached layout without walking the attribute list twice. The code still resolves the current buffer address on each draw so a port can replace its vertex data.
+The fixed-function renderer now skips the maximum-index scan when all active streams come from buffers or constant material values. Client arrays still need that scan to size their uploads. Hardware measurements are pending.
 
-Build both tests with `make -C bench fluxgl.vpk cubes.vpk`. Each app shows median times in microseconds after the last pass. Lower values are better. Press X to exit.
+For meshes with a stable index order, `vglPrepareElementBatch` accepts a single range and 8-bit indices. It expands U8 to U16 once. The snapshot owns its indices. Rebuild it after edits. Replay uses the current vertices, transforms and lighting. The 32 KiB index limit and byte budget apply to the expanded data.
 
-| App | What it measures | Report command after copying the file from ux0:data/ |
-| --- | --- | --- |
-| fluxgl.vpk | The same 18 tile tests as 1.0.3, including individual draws and batching | `python bench/report.py fluxgl104.csv` |
-| cubes.vpk | 48 lit, textured cubes with depth testing, using 8-bit and 16-bit indices in client memory and GPU buffers | `python bench/report3d.py fluxgl104-3d.csv` |
+### Compare the two renderers on a Vita
 
-The cube test draws six rows per frame. It checks one warmup image in each pass against the first pass, then measures 240 frames. Each of the four modes runs twice, in opposite order. Compare the tile results with 1.0.3 to evaluate the custom shader change. The cubes use the fixed-function pipeline.
+Use [vitaGL at 0346b5f](https://github.com/Rinnegatamante/vitaGL/tree/0346b5fb3c2dbaef4cc8ab55073a4bf8dbdd2c9c) for B. From the FluxGL folder run these commands.
+
+```sh
+make -B -j4 LEGACY_SHARK=1
+make -C ../vitagl -B -j4 HAVE_VERTEX_LAYOUT_CACHE=1 HAVE_SHADER_CACHE=1 NO_SPLASHSCREEN=1
+make -C bench fluxgl.vpk pair3d
+```
+
+Install both 3D apps. Run A and B at the same clock settings and press X after each result screen. Copy the files from `ux0:data/` to your computer.
+
+| App | Library | CSV | Measured frames |
+| --- | --- | --- | ---: |
+| cubes.vpk | A, FluxGL | fluxgl110-3d.csv | 3,840 |
+| cubes-stock.vpk | B, vitaGL | vitagl110-3d.csv | 2,880 |
+| fluxgl.vpk | Optional 18-mode tile test | fluxgl110.csv | 8,640 |
+
+```sh
+python bench/report3d.py fluxgl110-3d.csv vitagl110-3d.csv
+python bench/report.py fluxgl110.csv
+```
+
+Both apps draw 48 and 192 cubes using the same fixed-function scene. The script compares the six shared modes only when the warmup image hashes match for each scene. Positive savings mean FluxGL took less time. The two extra modes at the end of A measure prepared snapshots. Their preparation time is excluded. The 3D test writes CSV rows between passes.
+
+## [Previous release, 1.0.4 beta](https://github.com/rivalzigzack/FluxGL/releases/tag/v1.0.4-beta)
 
 The release ZIP includes the hard-float static libraries and their source. Both benchmark apps completed on a physical PS Vita. The logs contain 8,640 tile samples and 1,920 cube samples with no reported GL errors. The sampled warmup images matched within each test.
 

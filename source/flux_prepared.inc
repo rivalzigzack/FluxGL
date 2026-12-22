@@ -59,28 +59,29 @@ VglPreparedBatch *vglPrepareElementBatch(GLenum mode, const GLsizei *count, GLen
 #ifdef CIRCULAR_POOL_SPEEDHACK
 	return NULL;
 #endif
-	if (recording || !cur_vao || !count || !offsets || draws < 2 || draws > 8192 ||
+	if (recording || !cur_vao || !count || !offsets || draws < 1 || draws > 8192 ||
 	    (mode != GL_TRIANGLES && mode != GL_LINES && mode != GL_POINTS) ||
-	    (type != GL_UNSIGNED_SHORT && type != GL_UNSIGNED_INT))
+	    (type != GL_UNSIGNED_BYTE && type != GL_UNSIGNED_SHORT && type != GL_UNSIGNED_INT))
 		return NULL;
 	const vbo *ebo = (const vbo *)(uintptr_t)cur_vao->index_array_unit;
 	if (!ebo || !ebo->ptr || ebo->mapped || ebo->size <= 0)
 		return NULL;
 	const uint32_t width = type == GL_UNSIGNED_INT ? 4 : 2;
+	const uint32_t input_width = type == GL_UNSIGNED_BYTE ? 1 : width;
 	const int primitive = mode == GL_TRIANGLES ? 3 : mode == GL_LINES ? 2 : 1;
 	uint32_t n = 0, ranges = 0;
 	for (GLsizei i = 0; i < draws; ++i) {
 		if (!count[i])
 			continue;
 		uintptr_t off = (uintptr_t)offsets[i];
-		if (count[i] < 0 || count[i] % primitive || off % width ||
-		    off > (uintptr_t)ebo->size || (unsigned)count[i] > ((uintptr_t)ebo->size - off) / width ||
+		if (count[i] < 0 || count[i] % primitive || off % input_width ||
+		    off > (uintptr_t)ebo->size || (unsigned)count[i] > ((uintptr_t)ebo->size - off) / input_width ||
 		    (unsigned)count[i] > 32768u / width - n)
 			return NULL;
 		n += count[i];
 		++ranges;
 	}
-	if (ranges < 2)
+	if (!ranges)
 		return NULL;
 	VglPreparedBatch *batch = fluxAllocateBatch(mode, ranges, n, width, byte_budget);
 	if (!batch)
@@ -90,7 +91,11 @@ VglPreparedBatch *vglPrepareElementBatch(GLenum mode, const GLsizei *count, GLen
 		if (!count[i])
 			continue;
 		uint32_t bytes = count[i] * width;
-		memcpy(dst, (const uint8_t *)ebo->ptr + (uintptr_t)offsets[i], bytes);
+		const uint8_t *src = (const uint8_t *)ebo->ptr + (uintptr_t)offsets[i];
+		if (type == GL_UNSIGNED_BYTE)
+			fluxExpandU8Indices((uint16_t *)dst, src, count[i]);
+		else
+			memcpy(dst, src, bytes);
 		dst += bytes;
 	}
 	return batch;
@@ -98,7 +103,7 @@ VglPreparedBatch *vglPrepareElementBatch(GLenum mode, const GLsizei *count, GLen
 
 void vglDrawPreparedBatch(const VglPreparedBatch *batch) {
 	THREAD_SAFE()
-	if (!batch || recording || !canBatchArrays()) {
+	if (!batch || recording || !fluxCanReplay()) {
 		SET_GL_ERROR(GL_INVALID_OPERATION)
 	}
 	submitBatch(batch->mode, (uint16_t *)batch->indices, batch->size, batch->draws,

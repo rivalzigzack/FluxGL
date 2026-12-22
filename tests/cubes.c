@@ -24,10 +24,15 @@ int main(void) {
 		for (int i = 0; i < PER_MODE; ++i)
 			times[m][i] = 100 + 5*m;
 	}
-	completed = 8;
+	completed = MODE_COUNT * 2;
 	formatResults(NULL, 1);
-	assert(strstr(progress_line,"8/8") && strstr(timings[1],"115"));
-	assert(strstr(file_line, "104-3d.csv"));
+	assert(strstr(timings[1],"115") && strstr(timings[2],"125"));
+#ifdef UPSTREAM
+	assert(strstr(progress_line,"12/12") && !timings[3][0]);
+#else
+	assert(strstr(progress_line,"16/16") && strstr(timings[3],"135"));
+#endif
+	assert(strstr(file_line, "110-3d.csv"));
 	static uint32_t fb[960*544];
 	resultsFrame(fb);
 	puts("PASS: winding, outward normals, identical U8/U16 indices and 3D summary");

@@ -5,13 +5,21 @@
 #include <stdio.h>
 
 #ifdef FLUX_3D
-#define RESULT_CSV "ux0:data/fluxgl104-3d.csv"
-#define RESULT_TITLE "FluxGL 1.0.4  /  3D"
-#define RESULT_COLUMNS "Median us           U8      U16"
-enum { MODE_COUNT = 4, PER_MODE = 2 * SAMPLES };
+#ifdef UPSTREAM
+#define DRIVER "vitaGL"
+#define RESULT_CSV "ux0:data/vitagl110-3d.csv"
+#define RESULT_TITLE "B  /  vitaGL 0346b5f"
+enum { MODE_COUNT = 6, PER_MODE = 2 * SAMPLES };
 #else
-#define RESULT_CSV "ux0:data/fluxgl104.csv"
-#define RESULT_TITLE "FluxGL 1.0.4"
+#define DRIVER "FluxGL"
+#define RESULT_CSV "ux0:data/fluxgl110-3d.csv"
+#define RESULT_TITLE "A  /  FluxGL 1.1.0 RC1"
+enum { MODE_COUNT = 8, PER_MODE = 2 * SAMPLES };
+#endif
+#define RESULT_COLUMNS "Median us           U8      U16"
+#else
+#define RESULT_CSV "ux0:data/fluxgl110.csv"
+#define RESULT_TITLE "FluxGL 1.1.0 RC1"
 #define RESULT_COLUMNS "Median us          OFF       ON"
 enum { MODE_COUNT = 18, PER_MODE = 2 * SAMPLES };
 #endif
@@ -32,8 +40,12 @@ static unsigned medianUs(int mode) {
 
 static void formatResults(const char *error, int saved) {
 #ifdef FLUX_3D
-	static const int pairs[][2] = {{0,1},{2,3}};
-	static const char *names[] = {"Client indices", "Buffer indices"};
+	static const int pairs[][2] = {{0,1},{2,3},{4,5}
+#ifndef UPSTREAM
+		,{6,7}
+#endif
+	};
+	static const char *names[] = {"48 Client", "48 EBO", "192 EBO", "192 Prepared"};
 #else
 	static const int pairs[][2] = {{7,8}, {11,12}, {14,15}, {16,17}};
 	static const char *names[] = {"Stream cache", "EBO gather", "Uniform cache", "Quad batching"};

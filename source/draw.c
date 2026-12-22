@@ -152,11 +152,7 @@ GLboolean prim_is_non_native = GL_FALSE; // Flag for when a primitive not suppor
 		break; \
 	}
 
-static inline __attribute__((always_inline)) void fluxExpandU8Indices(uint16_t *restrict dst, const uint8_t *restrict src, int32_t count) {
-	for (int32_t i = 0; i < count; i++) {
-		dst[i] = src[i];
-	}
-}
+#include "flux_widen.inc"
 
 // FluxGL 0.2. The caller guarantees constant state and VBO contents until End.
 #include "flux_batch.h"
@@ -319,6 +315,14 @@ static GLboolean canBatchArrays(void) {
 #endif
 }
 
+static GLboolean fluxCanReplay(void) {
+	if (cur_program)
+		return canBatchArrays();
+	return (ffp_vertex_attrib_state & (1u << FFP_ATTRIB_POSITION)) && !no_polygons_mode &&
+	       polygon_mode_front == SCE_GXM_POLYGON_MODE_TRIANGLE_FILL &&
+	       polygon_mode_back == SCE_GXM_POLYGON_MODE_TRIANGLE_FILL;
+}
+
 enum FluxIndexSource { FLUX_TEMP, FLUX_TEMP32, FLUX_SPRITE_TABLE, FLUX_PREPARED, FLUX_PREPARED32 };
 
 static void submitBatch(GLenum mode, uint16_t *indices, GLsizei size, GLsizei draws, enum FluxIndexSource source) {
@@ -328,7 +332,12 @@ static void submitBatch(GLenum mode, uint16_t *indices, GLsizei size, GLsizei dr
 	scene_reset();
 	GLboolean wide = source == FLUX_TEMP32 || source == FLUX_PREPARED32;
 	SceGxmIndexSource kind = wide ? SCE_GXM_INDEX_SOURCE_INDEX_32BIT : SCE_GXM_INDEX_SOURCE_INDEX_16BIT;
-	if (_glDrawElements_CustomShadersIMPL(indices, size, 0, 0, kind)) {
+	GLboolean legal = GL_TRUE;
+	if (cur_program)
+		legal = _glDrawElements_CustomShadersIMPL(indices, size, 0, 0, kind);
+	else
+		_glDrawElements_FixedFunctionIMPL(indices, size, 0, 0, kind);
+	if (legal) {
 		sceGxmDraw(gxm_context, primitive, wide ? SCE_GXM_INDEX_FORMAT_U32 : SCE_GXM_INDEX_FORMAT_U16, indices, size);
 		batch_stats.batches++;
 		batch_stats.source_draws += draws;

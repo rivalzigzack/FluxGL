@@ -907,7 +907,9 @@ void vglSetElementCopyBudget(uint32_t bytes);
 typedef struct VglPreparedBatch VglPreparedBatch;
 VglPreparedBatch *vglPrepareArrayBatch(GLenum mode, const GLint *first, const GLsizei *count,
                                         GLsizei draws, uint32_t byte_budget);
-// Snapshot the currently bound EBO. offsets are byte offsets, not client pointers.
+// Snapshot 1..8192 ranges from the bound EBO using byte offsets.
+// U8 is widened to U16 once. The budget includes expanded storage and header.
+// Rebuild after edits. Replay uses current vertex data and shader or fixed-function state.
 VglPreparedBatch *vglPrepareElementBatch(GLenum mode, const GLsizei *count, GLenum type,
                                           const GLvoid *const *offsets, GLsizei draws, uint32_t byte_budget);
 uint32_t vglPreparedBatchBytes(const VglPreparedBatch *batch);
