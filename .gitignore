@@ -60,4 +60,5 @@ Temporary Items
 __pycache__/
 *.py[cod]
 fluxgl*.csv
+!bench/cg110/results/FluxGL-cg110.csv
 vitagl-pair*.csv

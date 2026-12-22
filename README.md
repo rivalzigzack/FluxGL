@@ -8,9 +8,13 @@ Imagine a game drawing 512 tiles from one texture atlas. The tiles share a shade
 
 Whether that saves time depends on the game. If the order changes every frame, copying indices might cost more than it saves. That's why the optimizations are optional and why the project includes a comparison against upstream vitaGL.
 
-## 1.1.0 RC1
+## [FluxGL 1.1.0](https://github.com/rivalzigzack/FluxGL/releases/tag/v1.1.0)
 
-The fixed-function renderer now skips the maximum-index scan when all active streams come from buffers or constant material values. Client arrays still need that scan to size their uploads. Hardware measurements are pending.
+[PS Vita benchmark results, test code and raw CSV files](bench/cg110/README.md)
+
+In a single Cg benchmark run on PS Vita, FluxGL and vitaGL produced matching reference frames. Median times through glFinish differed by less than 0.5% in all eight modes. VitaRender produced different reference images, so the report lists its timings separately. This test used ordinary draw calls with the default profile.
+
+The fixed-function renderer now skips the maximum-index scan when all active streams come from buffers or constant material values. Client arrays still need that scan to size their uploads. The separate fixed-function tests below still need on-device measurements.
 
 For meshes with a stable index order, `vglPrepareElementBatch` accepts a single range and 8-bit indices. It expands U8 to U16 once. The snapshot owns its indices. Rebuild it after edits. Replay uses the current vertices, transforms and lighting. The 32 KiB index limit and byte budget apply to the expanded data.
 

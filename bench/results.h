@@ -13,13 +13,13 @@ enum { MODE_COUNT = 6, PER_MODE = 2 * SAMPLES };
 #else
 #define DRIVER "FluxGL"
 #define RESULT_CSV "ux0:data/fluxgl110-3d.csv"
-#define RESULT_TITLE "A  /  FluxGL 1.1.0 RC1"
+#define RESULT_TITLE "A  /  FluxGL 1.1.0"
 enum { MODE_COUNT = 8, PER_MODE = 2 * SAMPLES };
 #endif
 #define RESULT_COLUMNS "Median us           U8      U16"
 #else
 #define RESULT_CSV "ux0:data/fluxgl110.csv"
-#define RESULT_TITLE "FluxGL 1.1.0 RC1"
+#define RESULT_TITLE "FluxGL 1.1.0"
 #define RESULT_COLUMNS "Median us          OFF       ON"
 enum { MODE_COUNT = 18, PER_MODE = 2 * SAMPLES };
 #endif
