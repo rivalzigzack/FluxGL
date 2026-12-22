@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// FluxGL, 2026-12-22. Adapted from SGXL appendMergedStrip and
+// VitaRender stageLineIndices. See FLUXGL.md for revisions and terms.
+#pragma once
+#include <stdint.h>
+
+// Adjacent complete primitives can share the original sequential index buffer.
+static inline int32_t fluxContiguousCount(uint32_t mode, const int32_t *first,
+                                         const int32_t *count, int32_t draws, int32_t limit) {
+	if (draws < 2 || !first || !count || first[0] < 0)
+		return 0;
+	int32_t width;
+	switch (mode) {
+	case GL_POINTS: width = 1; break;
+	case GL_LINES: width = 2; break;
+	case GL_TRIANGLES: width = 3; break;
+	default: return 0;
+	}
+	int32_t total = 0;
+	for (int32_t i = 0; i < draws; ++i) {
+		if (first[i] != first[0] + total || count[i] <= 0 || count[i] % width ||
+		    count[i] > limit - total || first[i] > INT32_MAX - count[i])
+			return 0;
+		total += count[i];
+	}
+	return total;
+}
+
+// Accept one immutable glMultiDrawArrays batch. Zero means use the original path.
+// Limit the temporary allocation to 32 KiB and never truncate absolute indices.
+static inline uint32_t fluxIndexCount(uint32_t mode, const int32_t *first,
+                                      const int32_t *count, int32_t draws) {
+	if (draws < 2 || draws > 8192 || !first || !count)
+		return 0;
+	uint32_t total = 0;
+	for (int32_t i = 0; i < draws; ++i) {
+		if (first[i] < 0 || count[i] < 2 || count[i] > 65536 ||
+		    first[i] > 65536 - count[i])
+			return 0;
+		uint32_t n = count[i];
+		switch (mode) {
+		case GL_TRIANGLES:
+			if (n % 3 != 0)
+				return 0;
+			total += n;
+			break;
+		case GL_TRIANGLE_STRIP:
+			if (n < 3)
+				return 0;
+			if (i)
+				total += 2 + (total & 1u);
+			total += n;
+			break;
+		case GL_LINE_STRIP:
+		case GL_LINE_LOOP:
+			total += 2 * (mode == GL_LINE_LOOP ? n : n - 1);
+			break;
+		default:
+			return 0;
+		}
+		if (total > 16384)
+			return 0;
+	}
+	return total;
+}
+
+// Call only after fluxIndexCount succeeds. Write directly to GPU-visible memory.
+static inline void fluxWriteIndices(uint16_t *dst, uint32_t mode, const int32_t *first,
+                                    const int32_t *count, int32_t draws) {
+	uint32_t lane = 0;
+	for (int32_t i = 0; i < draws; ++i) {
+		uint32_t start = first[i];
+		uint32_t n = count[i];
+		if (mode == GL_LINE_LOOP || mode == GL_LINE_STRIP) {
+			uint32_t segments = mode == GL_LINE_LOOP ? n : n - 1;
+			for (uint32_t j = 0; j < segments; ++j) {
+				dst[lane++] = (uint16_t)(start + j);
+				dst[lane++] = (uint16_t)(j + 1 == n ? start : start + j + 1);
+			}
+			continue;
+		}
+		if (i && mode == GL_TRIANGLE_STRIP) {
+			// Duplicate endpoints so bridge triangles have zero area.
+			// An odd preceding length needs one extra copy to preserve winding.
+			uint32_t copies = (lane & 1u) ? 2u : 1u;
+			dst[lane++] = (uint16_t)(first[i - 1] + count[i - 1] - 1);
+			for (uint32_t j = 0; j < copies; ++j)
+				dst[lane++] = (uint16_t)start;
+		}
+		for (uint32_t j = 0; j < n; ++j)
+			dst[lane++] = (uint16_t)(start + j);
+	}
+}

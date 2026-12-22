@@ -858,5 +858,11 @@ void vglSetShaderCachePath(const char *path) {
 }
 
 void vglSetShaderAssociationPath(const char *path) {
+	// FluxGL 2026-12-22: pre-association VitaShaRK builds.
+#ifdef FLUX_LEGACY_SHARK
+	(void)path;
+	vgl_log("Shader association paths require a newer VitaShaRK.\n");
+#else
 	shark_set_shader_association_path(path);
+#endif
 }

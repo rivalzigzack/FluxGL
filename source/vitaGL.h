@@ -888,6 +888,13 @@ void glMatrixScaled(GLenum matrixMode, GLdouble x, GLdouble y, GLdouble z);
 void glMatrixScalef(GLenum matrixMode, GLfloat x, GLfloat y, GLfloat z);
 void glMatrixTranslated(GLenum matrixMode, GLdouble x, GLdouble y, GLdouble z);
 void glMatrixTranslatef(GLenum matrixMode, GLfloat x, GLfloat y, GLfloat z);
+// FluxGL 2026-12-22, LGPL-3.0-or-later. Render thread only.
+typedef struct {
+	uint32_t batches, source_draws, submitted_draws, index_bytes, fallbacks;
+} VglBatchStats;
+void vglSetBatching(GLboolean enabled);
+void vglGetBatchStats(VglBatchStats *out, GLboolean reset);
+
 void glMultiDrawArrays(GLenum mode, const GLint *first, const GLsizei *count, GLsizei drawcount);
 void glMultiDrawElements(GLenum mode, const GLsizei *count, GLenum type, const GLvoid *const *indices, GLsizei drawcount);
 void glMultiTexCoord2f(GLenum target, GLfloat s, GLfloat t);
