@@ -1,6 +1,10 @@
 # FluxGL
 
-[Credits and code origins](CREDITS.md) ﾂｷ [Technical guide in Russian](FLUXGL.md)
+<p align="center">
+  <img src="./FluxGL_logo.svg" alt="FluxGL logo" width="600">
+</p>
+
+[Credits and code origins](CREDITS.md) | [Technical guide in Russian](FLUXGL.md)
 
 FluxGL is an experimental fork of [vitaGL](https://github.com/Rinnegatamante/vitaGL) for the PlayStation Vita. The goal is to spend less CPU time sending drawing commands to the GPU while keeping the same picture on screen.
 
