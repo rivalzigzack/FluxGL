@@ -1,7 +1,7 @@
 # FluxGL
 
 <p align="center">
-  <img src="./FluxGL_logo.svg" alt="FluxGL logo" width="600">
+  <img src="./FluxGL_logo.svg" alt="FluxGL logo" width="300">
 </p>
 
 [Credits and code origins](CREDITS.md) | [Technical guide in Russian](FLUXGL.md)
