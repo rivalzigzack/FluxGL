@@ -1,5 +1,3 @@
-# FluxGL
-
 <p align="center">
   <img src="./FluxGL_logo.svg" alt="FluxGL logo" width="300">
 </p>
