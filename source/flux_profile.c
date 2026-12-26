@@ -3,17 +3,21 @@
 
 GLboolean vglApplyProfile(VglFluxProfile profile) {
 #ifdef DEBUG_THREAD_SAFENESS
-	if (!vgl_is_main_thread)
+	if (!vgl_is_main_thread) {
 		return GL_FALSE;
+	}
 #endif
-	if ((unsigned)profile > VGL_PROFILE_GATHER)
+	if ((unsigned)profile > VGL_PROFILE_GATHER) {
 		return GL_FALSE;
+	}
 #if defined(CIRCULAR_POOL_SPEEDHACK)
-	if (profile >= VGL_PROFILE_BATCHED)
+	if (profile >= VGL_PROFILE_BATCHED) {
 		return GL_FALSE;
+	}
 #elif defined(DISABLE_CIRCULAR_POOL)
-	if (profile == VGL_PROFILE_GATHER)
+	if (profile == VGL_PROFILE_GATHER) {
 		return GL_FALSE;
+	}
 #endif
 	// Flush recorded draws with their original settings before changing caches.
 	vglSetBatching(profile >= VGL_PROFILE_BATCHED);

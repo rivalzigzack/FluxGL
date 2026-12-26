@@ -9,12 +9,14 @@ FIELDS = "pass mode frame submit_us finish_us merged_ranges batches fallbacks sp
 
 def read_passes(stream):
     rows = csv.DictReader(stream)
-    if rows.fieldnames != FIELDS:
-        raise ValueError("Expected a FluxGL 1.0.2 through 1.1.0 CSV header. Check the setup log.")
+    current = rows.fieldnames == FIELDS + ["batch_hits", "loop_hits"]
+    if not current and rows.fieldnames != FIELDS:
+        raise ValueError("Expected a FluxGL 1.0.2 through 1.2.0 CSV header. Check the setup log.")
     results = []
-    for p, mode in enumerate(MODES):
+    modes = (*range(24), *reversed(range(24))) if current else MODES
+    for p, mode in enumerate(modes):
         submit, finish = [], []
-        merged = int(mode in (2, 3, 5, 6, 10, 12, 13, 17))
+        merged = int(mode in (2, 3, 5, 6, 10, 12, 13, 17, 23))
         for frame in range(240):
             row = next(rows, None)
             if row and row.get("pass", "").startswith("Frame mismatch"):
@@ -25,9 +27,11 @@ def read_passes(stream):
             expected = dict(mode=mode, frame=frame, gl_error=0, fallbacks=int(mode == 11),
                             batches=merged, merged_ranges=512 * merged,
                             sprites=512 if mode in (2, 3) else 0,
-                            index_bytes=6144 if mode in (5, 12) else 0,
-                            skipped_streams=511 if mode == 8 else 0,
+                            index_bytes=6144 if mode in ((12, 23) if current else (5, 12)) else 0,
+                            skipped_streams=511 if mode in (8, 22) else 0,
                             skipped_uniforms=512 if mode == 15 else 0)
+            if current:
+                expected.update(batch_hits=int(mode == 5), loop_hits={20: 1, 21: 512}.get(mode, 0))
             expected["pass"] = p
             for key, value in expected.items():
                 if r[key] != value:
@@ -54,7 +58,7 @@ def compare_modes(passes, pair=(9, 10)):
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("Usage: python report.py fluxgl110.csv")
+        sys.exit("Usage: python report.py fluxgl120.csv")
     try:
         with open(sys.argv[1], newline="", encoding="utf-8-sig") as file:
             passes = read_passes(file)
@@ -63,6 +67,9 @@ if __name__ == "__main__":
     print("pass mode submit_med_us submit_p95_us finish_med_us finish_p95_us")
     for result in passes:
         print(*result)
-    for pair in ((9, 10), (11, 12), (12, 13), (14, 15), (16, 17)):
+    pairs = [(9, 10), (11, 12), (12, 13), (14, 15), (16, 17)]
+    if len(passes) == 48:
+        pairs.extend([(23, 5), (21, 20), (18, 22)])
+    for pair in pairs:
         for line in compare_modes(passes, pair):
             print(line)

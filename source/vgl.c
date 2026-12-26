@@ -160,16 +160,17 @@ uint32_t circular_data_pool_size = CIRCULAR_POOL_SIZE_DEF;
 uint8_t *vgl_reserve_data_pool(uint32_t size) {
 #ifndef CIRCULAR_POOL_SPEEDHACK
 	uint8_t *res = circular_data_pool_ptr[vgl_circular_idx];
-	circular_data_pool_ptr[vgl_circular_idx] += size;
-	if (circular_data_pool_ptr[vgl_circular_idx] > circular_data_pool_limit[vgl_circular_idx]) {
-		res = (uint8_t *)gpu_alloc_mapped_for_cpu(size);
-#ifdef LOG_ERRORS
-		if (!res) {
-			vgl_log("%s:%d gpu_alloc_mapped_for_cpu failed with a requested size of %u bytes.\n", __FILE__, __LINE__, size);
-		}
-#endif
-		mark_as_dirty(res);
+	uint8_t *limit = circular_data_pool_limit[vgl_circular_idx];
+	if (res && res <= limit && size <= (size_t)(limit - res)) {
+		circular_data_pool_ptr[vgl_circular_idx] = res + size;
+		return res;
 	}
+
+	// Leave the unused tail available for smaller requests. A null entry
+	// would terminate garbage collection before subsequent allocations.
+	res = (uint8_t *)gpu_alloc_mapped_for_cpu(size);
+	mark_as_dirty(res);
+	return res;
 #else
 #ifdef LOG_ERRORS
 	size_t pool_size = (size_t)circular_data_pool_limit - (size_t)circular_data_pool;
@@ -204,6 +205,13 @@ GLboolean vglInitWithCustomSizes(int pool_size, int width, int height, int ram_p
 		vgl_log("%s:%d: Suppressed an attempt at initing vitaGL while it's already inited.\n", __FILE__, __LINE__);
 		return GL_FALSE;
 	}
+
+	// Pool memory from a previous life is gone; drop generated index caches.
+	fluxResetIndexCaches();
+	vglInvalidateBindings();
+#ifdef FLUX_PROFILER
+	flux_reset_profiler();
+#endif
 
 #ifdef DEBUG_THREAD_SAFENESS
 	vgl_is_main_thread = GL_TRUE;

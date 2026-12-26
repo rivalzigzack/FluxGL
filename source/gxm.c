@@ -285,7 +285,10 @@ static void display_queue_callback(const void *callbackData) {
 	}
 }
 
+#include "flux_purge.inc"
+
 static void garbage_collect(int slot) {
+	flux_collect_overflow(slot);
 	int i;
 	for (i = 0; i < FRAME_PURGE_LIST_SIZE; i++) {
 		if (!frame_purge_list[slot][i]) {
@@ -628,7 +631,9 @@ void scene_reset(void) {
 	scene_not_flushed = GL_TRUE;
 	
 	if (in_use_framebuffer != active_write_fb || needs_scene_reset || dirty_framebuffer || dirty_query) {
-		vglInvalidateBindings();
+		// A new scene may require a complete rebind, even on the same target.
+		if (flux_binding_cache || flux_stream_cache)
+			vglInvalidateBindings();
 		dirty_framebuffer = GL_FALSE;
 		dirty_query = GL_FALSE;
 		needs_scene_reset = GL_FALSE;
@@ -835,6 +840,9 @@ void vglSwapBuffers(GLboolean has_commondialog) {
 	}
 #endif
 
+#ifdef FLUX_PROFILER
+	flux_finish_frame(sceKernelGetProcessTimeLow());
+#endif
 #ifdef HAVE_PROFILING
 	// Show profiling results once every 30 frames to not clog CPU
 	uint32_t tick = sceKernelGetProcessTimeLow();

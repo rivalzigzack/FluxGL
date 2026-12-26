@@ -40,12 +40,14 @@ uniform float3 Elights_attenuations[lights_num];
 uniform float Gshininess;
 
 void point_light(short i, float3 normal, float3 position, float4 inout Ambient, float4 inout Diffuse, float4 inout Specular) {
-	float3 VP = (Dlights_positions[i].xyz / Dlights_positions[i].w) - position;
-	float d = length(VP);
-	VP = normalize(VP);
+	float3 VP = Dlights_positions[i].xyz - position;
+	float d2 = dot(VP, VP);
+	float invD = rsqrt(max(d2, 1.0e-30f));
+	float d = d2 * invD;
+	VP *= invD;
 	float attenuation = 1.0f / (Elights_attenuations[i].x +
 		Elights_attenuations[i].y * d +
-		Elights_attenuations[i].z * d * d);
+		Elights_attenuations[i].z * d2);
 	float nDotVP = max(0.0f, dot(normal, VP));
 
 	Ambient += Alights_ambients[i] * attenuation;
@@ -57,7 +59,7 @@ void point_light(short i, float3 normal, float3 position, float4 inout Ambient, 
 }
 
 void directional_light(short i, float3 normal, float3 position, float4 inout Ambient, float4 inout Diffuse, float4 inout Specular) {
-	float3 VP = normalize(Dlights_positions[i].xyz);
+	float3 VP = Dlights_positions[i].xyz;
 	float nDotVP = max(0.0f, dot(normal, VP));
 		
 	Ambient += Alights_ambients[i];

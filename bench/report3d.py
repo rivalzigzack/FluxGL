@@ -73,7 +73,7 @@ def savings(a, b):
 
 if __name__ == "__main__":
     if len(sys.argv) not in (2, 3):
-        sys.exit("Usage: python report3d.py fluxgl110-3d.csv [vitagl110-3d.csv]")
+        sys.exit("Usage: python report3d.py fluxgl120-3d.csv [vitagl120-3d.csv]")
     runs = []
     try:
         for path in sys.argv[1:]:

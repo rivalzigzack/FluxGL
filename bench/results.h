@@ -7,21 +7,21 @@
 #ifdef FLUX_3D
 #ifdef UPSTREAM
 #define DRIVER "vitaGL"
-#define RESULT_CSV "ux0:data/vitagl110-3d.csv"
+#define RESULT_CSV "ux0:data/vitagl120-3d.csv"
 #define RESULT_TITLE "B  /  vitaGL 0346b5f"
 enum { MODE_COUNT = 6, PER_MODE = 2 * SAMPLES };
 #else
 #define DRIVER "FluxGL"
-#define RESULT_CSV "ux0:data/fluxgl110-3d.csv"
-#define RESULT_TITLE "A  /  FluxGL 1.1.0"
+#define RESULT_CSV "ux0:data/fluxgl120-3d.csv"
+#define RESULT_TITLE "A  /  FluxGL 1.2.0"
 enum { MODE_COUNT = 8, PER_MODE = 2 * SAMPLES };
 #endif
 #define RESULT_COLUMNS "Median us           U8      U16"
 #else
-#define RESULT_CSV "ux0:data/fluxgl110.csv"
-#define RESULT_TITLE "FluxGL 1.1.0"
+#define RESULT_CSV "ux0:data/fluxgl120.csv"
+#define RESULT_TITLE "FluxGL 1.2.0"
 #define RESULT_COLUMNS "Median us          OFF       ON"
-enum { MODE_COUNT = 18, PER_MODE = 2 * SAMPLES };
+enum { MODE_COUNT = 24, PER_MODE = 2 * SAMPLES };
 #endif
 static uint32_t times[MODE_COUNT][PER_MODE];
 static unsigned samples[MODE_COUNT], completed, gl_errors;
@@ -47,8 +47,8 @@ static void formatResults(const char *error, int saved) {
 	};
 	static const char *names[] = {"48 Client", "48 EBO", "192 EBO", "192 Prepared"};
 #else
-	static const int pairs[][2] = {{7,8}, {11,12}, {14,15}, {16,17}};
-	static const char *names[] = {"Stream cache", "EBO gather", "Uniform cache", "Quad batching"};
+	static const int pairs[][2] = {{7,8}, {11,12}, {23,5}, {16,17}};
+	static const char *names[] = {"Stream cache", "EBO gather", "Index cache", "Quad batching"};
 #endif
 	snprintf(status_line, sizeof(status_line), "%s", error ? error :
 	         !saved ? "CSV WRITE FAILED" : gl_errors ? "CHECK GL ERRORS" : "TEST COMPLETE");

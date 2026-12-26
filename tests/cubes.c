@@ -32,7 +32,7 @@ int main(void) {
 #else
 	assert(strstr(progress_line,"16/16") && strstr(timings[3],"135"));
 #endif
-	assert(strstr(file_line, "110-3d.csv"));
+	assert(strstr(file_line, "120-3d.csv"));
 	static uint32_t fb[960*544];
 	resultsFrame(fb);
 	puts("PASS: winding, outward normals, identical U8/U16 indices and 3D summary");

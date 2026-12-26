@@ -888,22 +888,48 @@ void glMatrixScaled(GLenum matrixMode, GLdouble x, GLdouble y, GLdouble z);
 void glMatrixScalef(GLenum matrixMode, GLfloat x, GLfloat y, GLfloat z);
 void glMatrixTranslated(GLenum matrixMode, GLdouble x, GLdouble y, GLdouble z);
 void glMatrixTranslatef(GLenum matrixMode, GLfloat x, GLfloat y, GLfloat z);
-// FluxGL 2026-12-22, LGPL-3.0-or-later. Render thread only.
+// FluxGL rendering extensions (LGPL-3.0-or-later)
+// Call these on the render thread. A profile change flushes pending draws.
 typedef struct {
 	uint32_t batches, source_draws, submitted_draws, index_bytes, fallbacks;
 } VglBatchStats;
+
 typedef enum {
 	VGL_PROFILE_COMPAT = 0,
 	VGL_PROFILE_CACHED,
 	VGL_PROFILE_BATCHED,
 	VGL_PROFILE_GATHER
 } VglFluxProfile;
-// Render thread only. Applying a valid preset closes an open array batch.
+
 GLboolean vglApplyProfile(VglFluxProfile profile);
 void vglSetBatching(GLboolean enabled);
+
+// Build with FLUX_PROFILER=1. Read after the second swap on the render thread.
+// interval_us includes application work and waits between swap calls.
+typedef struct {
+	uint32_t interval_us;
+	uint32_t draw_calls, indices;
+	uint32_t layout_hits, layout_misses;
+	uint32_t skipped_programs, skipped_textures, skipped_streams;
+	uint32_t shader_compiles;
+} VglFrameProfile;
+GLboolean vglGetFrameProfile(VglFrameProfile *out);
+
+// Reuse generated batch and line loop indices. Reset counters after reading
+// them by passing GL_TRUE. Disabling reuse leaves prepared batches intact.
+typedef struct {
+	uint32_t batch_hits;
+	uint32_t loop_hits;
+	uint32_t allocations; // Persistent allocations, excluding the frame pool
+	uint32_t fallbacks;   // No available cache slot or allocation failed
+} VglIndexCacheStats;
+void vglSetIndexCache(GLboolean enabled);
+void vglGetIndexCacheStats(VglIndexCacheStats *out, GLboolean reset);
+
 // Opt-in copy budget per glMultiDrawElements, capped at 32 KiB. Zero disables.
 void vglSetElementCopyBudget(uint32_t bytes);
-// FluxGL 0.4. Immutable indices only. Keep the vertex layout valid on each draw.
+
+// Immutable indices only. Keep the vertex layout valid on each draw.
 typedef struct VglPreparedBatch VglPreparedBatch;
 VglPreparedBatch *vglPrepareArrayBatch(GLenum mode, const GLint *first, const GLsizei *count,
                                         GLsizei draws, uint32_t byte_budget);
@@ -915,9 +941,11 @@ VglPreparedBatch *vglPrepareElementBatch(GLenum mode, const GLsizei *count, GLen
 uint32_t vglPreparedBatchBytes(const VglPreparedBatch *batch);
 void vglDrawPreparedBatch(const VglPreparedBatch *batch);
 GLboolean vglDestroyPreparedBatch(VglPreparedBatch **batch);
-// FluxGL 0.2, 2026-12-22. Only glDrawArrays calls inside a fixed-state run.
+
+// Keep state fixed and issue only glDrawArrays between begin and end.
 void vglBeginArrayBatch(void);
 void vglEndArrayBatch(void);
+
 void vglSetBindingCache(GLboolean enabled);
 // Independent, opt-in cache for repeated GXM vertex stream addresses.
 void vglSetStreamCache(GLboolean enabled);
@@ -927,6 +955,7 @@ uint32_t vglGetSkippedUniforms(GLboolean reset);
 uint32_t vglGetSkippedStreams(GLboolean reset);
 void vglInvalidateBindings(void);
 void vglSetVramReserve(uint32_t bytes);
+
 // Single producer, single render-thread consumer. Borrow pixels until completion.
 typedef struct {
 	uint32_t ticket;

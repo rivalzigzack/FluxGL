@@ -22,8 +22,8 @@ typedef uint32_t GLenum;
 typedef struct VglPreparedBatch VglPreparedBatch;
 static int recording, frame_elem_purge_idx, fail, error, calls, eligible = 1;
 static void *pending;
-static int fluxCanReplay(void) { return eligible; }
-static void submitBatch(GLenum mode, uint16_t *idx, GLsizei n, GLsizei draws, int src) {
+static int flux_can_replay(void) { return eligible; }
+static void submit_batch(GLenum mode, uint16_t *idx, GLsizei n, GLsizei draws, int src) {
 	if (mode == GL_POINTS) {
 		assert(src == FLUX_PREPARED && n == 256 && draws == 1);
 		for (int i = 0; i < n; ++i)

@@ -5,18 +5,18 @@ fluxgl.vpk: Makefile main.c scene.h finish.h results.h ../source/utils/font_util
 	arm-vita-eabi-strip --strip-debug $(@:.vpk=.elf)
 	vita-elf-create fluxgl.elf fluxgl.velf
 	vita-make-fself fluxgl.velf eboot.bin
-	vita-mksfoex -s TITLE_ID=FLUX00110 "FluxGL 1.1.0 Bench" param.sfo
+	vita-mksfoex -s TITLE_ID=FLUX00120 "FluxGL 1.2.0 Bench" param.sfo
 	vita-pack-vpk -s param.sfo -b eboot.bin $@
 
 STOCK ?= ../../vitagl
 .PHONY: pair3d
 pair3d: cubes.vpk cubes-stock.vpk
 cubes.vpk: DRIVER = ../
-cubes.vpk: TID = FLTD00110
-cubes.vpk: TITLE = FluxGL 3D A 1.1.0
+cubes.vpk: TID = FLTD00120
+cubes.vpk: TITLE = FluxGL 3D A 1.2.0
 cubes.vpk: ../libvitaGL.a ../source/vitaGL.h
 cubes-stock.vpk: DRIVER = $(STOCK)/
-cubes-stock.vpk: TID = VGTD00110
+cubes-stock.vpk: TID = VGTD00120
 cubes-stock.vpk: TITLE = vitaGL 3D B
 cubes-stock.vpk: FLAGS = -DUPSTREAM
 cubes-stock.vpk: $(STOCK)/libvitaGL.a $(STOCK)/source/vitaGL.h

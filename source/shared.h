@@ -29,9 +29,10 @@
 
 // FluxGL 0.2, 2026-12-22
 extern VglFluxStats flux_stats;
-void fluxVertex(const SceGxmVertexProgram *program);
-void fluxFragment(const SceGxmFragmentProgram *program);
-void fluxTexture(unsigned unit, const SceGxmTexture *texture);
+void fluxResetIndexCaches(void); // Drops generated index buffer caches on library init
+// fluxVertex/fluxFragment/fluxTexture are static inline wrappers from
+// flux_bind.h (included below after gxm_context is declared); external
+// symbols remain in flux_bind.c for ABI compatibility.
 
 // Internal constants
 #define TEXTURES_NUM 16384 // Available textures
@@ -310,7 +311,7 @@ extern int NEW_DISPLAY_HEIGHT; // Requested new display height in pixels
 #include "texture_callbacks.h"
 
 // Fixed-function pipeline shader cache settings
-#define FFP_SHADER_CACHE_MAGIC 31 // This must be increased whenever ffp shader sources or shader mask/combiner mask changes
+#define FFP_SHADER_CACHE_MAGIC 12002 // This must be increased whenever ffp shader sources or shader mask/combiner mask changes
 
 // Custom shaders pipeline shader cache settings
 #ifdef HAVE_SHADER_CACHE
@@ -1049,7 +1050,9 @@ extern float fullscreen_y_scale;
 extern float fullscreen_z_scale;
 
 extern SceGxmContext *gxm_context; // sceGxm context instance
+#include "flux_profiler.h"
 #include "flux_stream.h"
+#include "flux_bind.h"
 extern GLenum vgl_error; // Error returned by glGetError
 extern SceGxmDepthStencilSurface gxm_depth_stencil_surface; // Depth/Stencil surfaces setup for sceGxm
 extern GLboolean system_app_mode; // Flag for system app mode usage
@@ -1278,13 +1281,14 @@ float *reserve_attrib_pool(uint8_t count);
 void _vglDrawObjects_CustomShadersIMPL(); // vglDrawObjects implementation for rendering with custom shaders
 GLboolean _glDrawElements_CustomShadersIMPL(uint16_t *idx_buf, GLsizei count, uint32_t top_idx, uint32_t base_idx, GLboolean is_short); // glDrawElements implementation for rendering with custom shaders
 GLboolean _glDrawArrays_CustomShadersIMPL(GLint first, GLsizei count, GLboolean instanced); // glDrawArrays implementation for rendering with custom shaders
-void _glMultiDrawArrays_CustomShadersIMPL(SceGxmPrimitiveType gxm_p, uint16_t *idx_buf, const GLint *first, const GLsizei *count, GLint lowest, GLsizei highest, GLsizei drawcount); // glMultiDrawArrays implementation for rendering with custom shaders
+void _glMultiDrawArrays_CustomShadersIMPL(SceGxmPrimitiveType gxm_p, uint16_t *idx_buf, const GLint *first, const GLsizei *count, GLint lowest, GLsizei highest, GLsizei drawcount, const GLsizei *idx_counts, const uint16_t *const *idx_ptrs); // glMultiDrawArrays implementation for rendering with custom shaders; idx_counts/idx_ptrs optionally override per-range index count/pointer
 
 /* ffp.c */
 void _glDrawElements_FixedFunctionIMPL(uint16_t *idx_buf, GLsizei count, uint32_t top_idx, uint32_t base_idx, GLboolean is_short); // glDrawElements implementation for rendering with ffp
 void _glDrawArrays_FixedFunctionIMPL(GLint first, GLsizei count); // glDrawArrays implementation for rendering with ffp
-void _glMultiDrawArrays_FixedFunctionIMPL(SceGxmPrimitiveType gxm_p, uint16_t *idx_buf, const GLint *first, const GLsizei *count, GLint lowest, GLsizei highest, GLsizei drawcount); // glMultiDrawArrays implementation for rendering with ffp
-uint8_t reload_ffp_shaders(SceGxmVertexAttribute *attrs, SceGxmVertexStream *streams, GLboolean is_short); // Reloads current in use ffp shaders
+void _glMultiDrawArrays_FixedFunctionIMPL(SceGxmPrimitiveType gxm_p, uint16_t *idx_buf, const GLint *first, const GLsizei *count, GLint lowest, GLsizei highest, GLsizei drawcount, const GLsizei *idx_counts, const uint16_t *const *idx_ptrs); // glMultiDrawArrays implementation for rendering with ffp; idx_counts/idx_ptrs optionally override per-range index count/pointer
+// TEX2 occupies bit 8 in builds with three texture coordinate sets.
+uint16_t reload_ffp_shaders(SceGxmVertexAttribute *attrs, SceGxmVertexStream *streams, SceGxmIndexSource index_type);
 void upload_ffp_uniforms(); // Uploads required uniforms for the in use ffp shaders
 void update_fogging_state(); // Updates current setup for fogging
 void adjust_color_material_state(); // Updates internal settings for GL_COLOR_MATERIAL

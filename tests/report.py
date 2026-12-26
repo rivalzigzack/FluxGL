@@ -39,3 +39,22 @@ submit, finish = compare(pairs)
 assert "+50.00%" in submit and "-10.00%" in finish
 assert "n/a" in next(compare([(0, 9, 0, 0, 0), (1, 10, 1, 1, 1)]))
 print("PASS: 8640 simulated frames, percentiles and five error cases")
+
+current = [lines[0] + ",batch_hits,loop_hits"]
+for p, mode in enumerate((*range(24), *reversed(range(24)))):
+    for frame in range(240):
+        b = int(mode in (2, 3, 5, 6, 10, 12, 13, 17, 23))
+        row = [p, mode, frame, 100, 200, 512*b, b, int(mode == 11),
+               512 if mode in (2, 3) else 0, 0, 0, 6144 if mode in (12, 23) else 0,
+               511 if mode in (8, 22) else 0, 512 if mode == 15 else 0, 0,
+               int(mode == 5), {20: 1, 21: 512}.get(mode, 0)]
+        current.append(",".join(map(str, row)))
+assert len(check(io.StringIO("\n".join(current)))) == 48
+current[5*240+1] = current[5*240+1][:-3] + "0,0"
+try:
+    check(io.StringIO("\n".join(current)))
+except ValueError as error:
+    assert "batch_hits" in str(error)
+else:
+    raise AssertionError("cache miss ignored")
+print("PASS: 11520 simulated frames and incorrect cache counters")

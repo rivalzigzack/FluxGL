@@ -15,14 +15,19 @@ static const GLvoid *element_offsets[STRIPS], *sparse_offsets[STRIPS];
 
 // One untimed warmup frame per pass. Compare all pixels against pass zero.
 static uint32_t frame_hash;
-static int checkFrame(int pass, FILE *log) {
-	static uint8_t rgba[544][960][4];
-	static uint32_t reference;
+static uint8_t rgba[544][960][4];
+static uint32_t readFrameHash(void) {
 	glReadPixels(0, 0, 960, 544, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
 	uint32_t hash = 2166136261u;
 	const uint8_t *p = (const uint8_t *)rgba;
 	for (unsigned i = 0; i < sizeof(rgba); i++)
 		hash = (hash ^ p[i]) * 16777619u;
+	return hash;
+}
+
+static int checkFrame(int pass, FILE *log) {
+	static uint32_t reference;
+	uint32_t hash = readFrameHash();
 	int bad = 0;
 	for (int y = 0; y < 544; y += 34) {
 		for (int x = 0; x < 960; x += 30) {

@@ -29,6 +29,10 @@
 #endif
 #include "shaders/tex_env.h"
 #include "shared.h"
+#include "flux_sampler.h"
+#include "flux_max_index.h"
+#include "flux_light.h"
+#include "flux_gxp.inc"
 
 #define setup_lighting_attributes(type, type2, attr) \
 	if (mask.has_colors && color_material_state && (color_material_mode == type || color_material_mode == type2)) { \
@@ -572,7 +576,7 @@ void setup_combiner_pass(int i, char *dst) {
 }
 #endif
 
-uint8_t reload_ffp_shaders(SceGxmVertexAttribute *attrs, SceGxmVertexStream *streams, SceGxmIndexSource index_type) {
+uint16_t reload_ffp_shaders(SceGxmVertexAttribute *attrs, SceGxmVertexStream *streams, SceGxmIndexSource index_type) {
 #ifdef HAVE_PROFILING
 	uint32_t reload_ffp_shaders_start = sceKernelGetProcessTimeLow();
 #endif
@@ -829,15 +833,8 @@ uint8_t reload_ffp_shaders(SceGxmVertexAttribute *attrs, SceGxmVertexStream *str
 #else
 		sprintf(fname, "ux0:data/shader_cache/v%d/v/%08X-%d.gxp", FFP_SHADER_CACHE_MAGIC, vert_shader_mask, WVP_ON_GPU);
 #endif
-		SceUID f = sceIoOpen(fname, SCE_O_RDONLY, 0777);
-		if (f >= 0) {
-			// Gathering the precompiled shader from cache
-			uint32_t size = sceIoLseek(f, 0, SCE_SEEK_END);
-			sceIoLseek(f, 0, SCE_SEEK_SET);
-			ffp_vertex_program = (SceGxmProgram *)vglMalloc(size);
-			sceIoRead(f, ffp_vertex_program, size);
-			sceIoClose(f);
-		} else {
+		ffp_vertex_program = flux_load_gxp(fname, SCE_GXM_VERTEX_PROGRAM);
+		if (!ffp_vertex_program) {
 			// Restarting vitaShaRK if we released it before
 			if (!is_shark_online) {
 				start_shader_compiler();
@@ -847,15 +844,14 @@ uint8_t reload_ffp_shaders(SceGxmVertexAttribute *attrs, SceGxmVertexStream *str
 			char vshader[8192];
 			sprintf(vshader, ffp_vert_src, mask.clip_planes_num, mask.num_textures, mask.has_colors, mask.lights_num, mask.lighting, mask.shading_mode, mask.normalize, mask.fixed_mask, mask.pos_fixed_mask, WVP_ON_GPU, mask.fast_perspective_correction);
 			uint32_t size = strlen(vshader);
+			FLUX_COUNT(shader_compiles);
 			SceGxmProgram *t = shark_compile_shader_extended(vshader, &size, SHARK_VERTEX_SHADER, compiler_opts, compiler_fastmath, compiler_fastprecision, compiler_fastint);
 			ffp_vertex_program = (SceGxmProgram *)vglMalloc(size);
 			vgl_fast_memcpy((void *)ffp_vertex_program, (void *)t, size);
 			shark_clear_output();
 				
 			// Saving compiled shader in filesystem cache
-			f = sceIoOpen(fname, SCE_O_WRONLY | SCE_O_TRUNC | SCE_O_CREAT, 0777);
-			sceIoWrite(f, ffp_vertex_program, size);
-			sceIoClose(f);
+			flux_save_gxp(fname, ffp_vertex_program, size);
 		}
 		sceGxmShaderPatcherRegisterProgram(gxm_shader_patcher, ffp_vertex_program, &ffp_vertex_program_id);
 		ffp_vertex_unif_buf_size = sceGxmProgramGetDefaultUniformBufferSize(ffp_vertex_program);
@@ -1058,23 +1054,19 @@ uint8_t reload_ffp_shaders(SceGxmVertexAttribute *attrs, SceGxmVertexStream *str
 		sprintf(fname, "ux0:data/shader_cache/v%d/f/%08X-0000000000000000.gxp", FFP_SHADER_CACHE_MAGIC, frag_shader_mask);
 #endif
 #endif
-		SceUID f = sceIoOpen(fname, SCE_O_RDONLY, 0777);
-		if (f >= 0) {
-			// Gathering the precompiled shader from cache
-			uint32_t size = sceIoLseek(f, 0, SCE_SEEK_END);
-			sceIoLseek(f, 0, SCE_SEEK_SET);
-			ffp_fragment_program = (SceGxmProgram *)vglMalloc(size);
-			sceIoRead(f, ffp_fragment_program, size);
-			sceIoClose(f);
-		} else {
+		ffp_fragment_program = flux_load_gxp(fname, SCE_GXM_FRAGMENT_PROGRAM);
+		if (!ffp_fragment_program) {
 			// Restarting vitaShaRK if we released it before
 			if (!is_shark_online) {
 				start_shader_compiler();
 			}
 
 			// Compiling the new shader
-			char fshader[8192];
-			char texenv_shad[8192] = {0};
+			// The template plus three texture combiners can exceed 8 KiB.
+			static char fshader[16384];
+			char texenv_shad[8192];
+			char *env_end = texenv_shad;
+			*env_end = 0;
 			GLboolean unused_mode[5] = {GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE};
 			for (int i = 0; i < mask.num_textures; i++) {
 #ifndef DISABLE_TEXTURE_COMBINER
@@ -1083,38 +1075,38 @@ uint8_t reload_ffp_shaders(SceGxmVertexAttribute *attrs, SceGxmVertexStream *str
 				switch (texture_units[base_texture_id + i].env_mode) {
 				case MODULATE:
 					if (unused_mode[MODULATE]) {
-						sprintf(texenv_shad, "%s\n%s", texenv_shad, modulate_src);
+						env_end += sprintf(env_end, "\n%s", modulate_src);
 						unused_mode[MODULATE] = GL_FALSE;
 					}
 					break;
 				case DECAL:
 					if (unused_mode[DECAL]) {
-						sprintf(texenv_shad, "%s\n%s", texenv_shad, decal_src);
+						env_end += sprintf(env_end, "\n%s", decal_src);
 						unused_mode[DECAL] = GL_FALSE;
 					}
 					break;
 				case BLEND:
 					if (unused_mode[BLEND]) {
-						sprintf(texenv_shad, "%s\n%s", texenv_shad, blend_src);
+						env_end += sprintf(env_end, "\n%s", blend_src);
 						unused_mode[BLEND] = GL_FALSE;
 					}
 					break;
 				case ADD:
 					if (unused_mode[ADD]) {
-						sprintf(texenv_shad, "%s\n%s", texenv_shad, add_src);
+						env_end += sprintf(env_end, "\n%s", add_src);
 						unused_mode[ADD] = GL_FALSE;
 					}
 					break;
 				case REPLACE:
 					if (unused_mode[REPLACE]) {
-						sprintf(texenv_shad, "%s\n%s", texenv_shad, replace_src);
+						env_end += sprintf(env_end, "\n%s", replace_src);
 						unused_mode[REPLACE] = GL_FALSE;
 					}
 					break;
 #ifndef DISABLE_TEXTURE_COMBINER
 				case COMBINE:
 					setup_combiner_pass(i, tmp);
-					sprintf(texenv_shad, "%s\n%s", texenv_shad, tmp);
+					env_end += sprintf(env_end, "\n%s", tmp);
 					break;
 #endif
 				default:
@@ -1136,15 +1128,14 @@ uint8_t reload_ffp_shaders(SceGxmVertexAttribute *attrs, SceGxmVertexStream *str
 				mask.lights_num, mask.lighting, mask.shading_mode, mask.point_sprite, mask.fast_perspective_correction, mask.srgb_mode);
 #endif
 			uint32_t size = strlen(fshader);
+			FLUX_COUNT(shader_compiles);
 			SceGxmProgram *t = shark_compile_shader_extended(fshader, &size, SHARK_FRAGMENT_SHADER, compiler_opts, compiler_fastmath, compiler_fastprecision, compiler_fastint);
 			ffp_fragment_program = (SceGxmProgram *)vglMalloc(size);
 			vgl_fast_memcpy((void *)ffp_fragment_program, (void *)t, size);
 			shark_clear_output();
 
 			// Saving compiled shader in filesystem cache
-			f = sceIoOpen(fname, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
-			sceIoWrite(f, ffp_fragment_program, size);
-			sceIoClose(f);
+			flux_save_gxp(fname, ffp_fragment_program, size);
 		}
 		sceGxmShaderPatcherRegisterProgram(gxm_shader_patcher, ffp_fragment_program, &ffp_fragment_program_id);
 		ffp_fragment_unif_buf_size = sceGxmProgramGetDefaultUniformBufferSize(ffp_fragment_program);
@@ -1366,8 +1357,10 @@ static inline __attribute__((always_inline)) void *ffp_client_color_shared(void 
 	return *cached;
 }
 
+#include "flux_ffp.inc"
+
 void _glDrawArrays_FixedFunctionIMPL(GLint first, GLsizei count) {
-	uint8_t mask_state = reload_ffp_shaders(NULL, NULL, SCE_GXM_INDEX_SOURCE_INDEX_16BIT);
+	uint16_t mask_state = reload_ffp_shaders(NULL, NULL, SCE_GXM_INDEX_SOURCE_INDEX_16BIT);
 #ifdef HAVE_PROFILING
 	uint32_t draw_start = sceKernelGetProcessTimeLow();
 #endif
@@ -1380,22 +1373,8 @@ void _glDrawArrays_FixedFunctionIMPL(GLint first, GLsizei count) {
 #ifndef TEXTURES_SPEEDHACK
 		tex->last_frame = vgl_framecount;
 #endif
-		sampler *smp = samplers[i];
-		if (smp) {
-			vglSetTexMinFilter(&tex->gxm_tex, smp->min_filter);
-			vglSetTexMipFilter(&tex->gxm_tex, smp->mip_filter);
-			vglSetTexUMode(&tex->gxm_tex, smp->u_mode);
-			vglSetTexVMode(&tex->gxm_tex, smp->v_mode);
-			vglSetTexMipmapCount(&tex->gxm_tex, smp->use_mips ? tex->mip_count : 0);
-			tex->overridden = GL_TRUE;
-		} else if (tex->overridden) {
-			vglSetTexMinFilter(&tex->gxm_tex, tex->min_filter);
-			vglSetTexMipFilter(&tex->gxm_tex, tex->mip_filter);
-			vglSetTexUMode(&tex->gxm_tex, tex->u_mode);
-			vglSetTexVMode(&tex->gxm_tex, tex->v_mode);
-			vglSetTexMipmapCount(&tex->gxm_tex, tex->use_mips ? tex->mip_count : 0);
-			tex->overridden = GL_FALSE;
-		}
+		sampler *smp = samplers[base_texture_id + i];
+		flux_apply_sampler(tex, smp);
 		fluxTexture(i, &tex->gxm_tex);
 	}
 	
@@ -1410,22 +1389,7 @@ void _glDrawArrays_FixedFunctionIMPL(GLint first, GLsizei count) {
 	void *color_client_stream = NULL;
 	for (int i = 0; i < FFP_VERTEX_ATTRIBS_NUM; i++) {
 		if (mask_state & (1 << i)) {
-			int id;
-#ifdef HAVE_UNPURE_TEXCOORDS
-			if (FFP_ATTRIB_IS_TEX(i) && base_texture_id != 0) {
-				switch (i) {
-				case FFP_ATTRIB_TEX0:
-					id = FFP_ATTRIB_TEX1;
-					break;
-				case FFP_ATTRIB_TEX1:
-					id = FFP_ATTRIB_TEX2;
-					break;
-				default:
-					break;
-				}		
-			} else
-#endif
-				id = i;
+			int id = ffp_stream_attribute(i);
 			void *ptr;
 			if (ffp_vertex_attrib_vbo[id]) {
 				vbo *gpu_buf = (vbo *)ffp_vertex_attrib_vbo[id];
@@ -1497,8 +1461,8 @@ void _glDrawArrays_FixedFunctionIMPL(GLint first, GLsizei count) {
 #endif
 }
 
-void _glMultiDrawArrays_FixedFunctionIMPL(SceGxmPrimitiveType gxm_p, uint16_t *idx_ptr, const GLint *first, const GLsizei *count, GLint lowest, GLsizei highest, GLsizei drawcount) {
-	uint8_t mask_state = reload_ffp_shaders(NULL, NULL, SCE_GXM_INDEX_SOURCE_INDEX_16BIT);
+void _glMultiDrawArrays_FixedFunctionIMPL(SceGxmPrimitiveType gxm_p, uint16_t *idx_ptr, const GLint *first, const GLsizei *count, GLint lowest, GLsizei highest, GLsizei drawcount, const GLsizei *idx_counts, const uint16_t *const *idx_ptrs) {
+	uint16_t mask_state = reload_ffp_shaders(NULL, NULL, SCE_GXM_INDEX_SOURCE_INDEX_16BIT);
 #ifdef HAVE_PROFILING
 	uint32_t draw_start = sceKernelGetProcessTimeLow();
 #endif
@@ -1511,22 +1475,8 @@ void _glMultiDrawArrays_FixedFunctionIMPL(SceGxmPrimitiveType gxm_p, uint16_t *i
 #ifndef TEXTURES_SPEEDHACK
 		tex->last_frame = vgl_framecount;
 #endif
-		sampler *smp = samplers[i];
-		if (smp) {
-			vglSetTexMinFilter(&tex->gxm_tex, smp->min_filter);
-			vglSetTexMipFilter(&tex->gxm_tex, smp->mip_filter);
-			vglSetTexUMode(&tex->gxm_tex, smp->u_mode);
-			vglSetTexVMode(&tex->gxm_tex, smp->v_mode);
-			vglSetTexMipmapCount(&tex->gxm_tex, smp->use_mips ? tex->mip_count : 0);
-			tex->overridden = GL_TRUE;
-		} else if (tex->overridden) {
-			vglSetTexMinFilter(&tex->gxm_tex, tex->min_filter);
-			vglSetTexMipFilter(&tex->gxm_tex, tex->mip_filter);
-			vglSetTexUMode(&tex->gxm_tex, tex->u_mode);
-			vglSetTexVMode(&tex->gxm_tex, tex->v_mode);
-			vglSetTexMipmapCount(&tex->gxm_tex, tex->use_mips ? tex->mip_count : 0);
-			tex->overridden = GL_FALSE;
-		}
+		sampler *smp = samplers[base_texture_id + i];
+		flux_apply_sampler(tex, smp);
 		fluxTexture(i, &tex->gxm_tex);
 	}
 	
@@ -1543,28 +1493,11 @@ void _glMultiDrawArrays_FixedFunctionIMPL(SceGxmPrimitiveType gxm_p, uint16_t *i
 	void *color_client_stream = NULL;
 	for (int i = 0; i < FFP_VERTEX_ATTRIBS_NUM; i++) {
 		if (mask_state & (1 << i)) {
-			int id;
-#ifdef HAVE_UNPURE_TEXCOORDS
-			if (FFP_ATTRIB_IS_TEX(i) && base_texture_id != 0) {
-				switch (i) {
-				case FFP_ATTRIB_TEX0:
-					id = FFP_ATTRIB_TEX1;
-					break;
-				case FFP_ATTRIB_TEX1:
-					id = FFP_ATTRIB_TEX2;
-					break;
-				default:
-					break;
-				}		
-			} else
-#endif
-			{
-				id = i;
-			}
+			int id = ffp_stream_attribute(i);
 			if (ffp_vertex_attrib_vbo[id]) {
 				vbo *gpu_buf = (vbo *)ffp_vertex_attrib_vbo[id];
 				gpu_buf->last_frame = vgl_framecount;
-				ptrs[j] = (uint8_t *)gpu_buf->ptr + ffp_vertex_attrib_offsets[i] + lowest * ffp_vertex_stream_config[id].stride;
+				ptrs[j] = (uint8_t *)gpu_buf->ptr + ffp_vertex_attrib_offsets[id] + lowest * ffp_vertex_stream_config[id].stride;
 				strides[j] = ffp_vertex_stream_config[id].stride;
 			} else {
 				if (ffp_lighting_streams && FFP_ATTRIB_IS_LIGHT(id)) {
@@ -1638,7 +1571,7 @@ void _glMultiDrawArrays_FixedFunctionIMPL(SceGxmPrimitiveType gxm_p, uint16_t *i
 		for (int z = 0; z < j; z++) {
 			fluxStream(z, ptrs[z] + (first[i] - lowest) * strides[z]);
 		}
-		sceGxmDraw(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U16, idx_ptr, count[i]);
+		flux_draw(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U16, idx_ptrs ? idx_ptrs[i] : idx_ptr, idx_counts ? idx_counts[i] : count[i]);
 	}
 #ifdef HAVE_PROFILING
 	ffp_draw_profiler_cnt += sceKernelGetProcessTimeLow() - draw_start;
@@ -1646,10 +1579,9 @@ void _glMultiDrawArrays_FixedFunctionIMPL(SceGxmPrimitiveType gxm_p, uint16_t *i
 #endif
 }
 
-#include "flux_ffp.inc"
 
 void _glDrawElements_FixedFunctionIMPL(uint16_t *idx_buf, GLsizei count, uint32_t top_idx, uint32_t base_idx, SceGxmIndexSource index_type) {
-	uint8_t mask_state = reload_ffp_shaders(NULL, NULL, index_type);
+	uint16_t mask_state = reload_ffp_shaders(NULL, NULL, index_type);
 #ifdef HAVE_PROFILING
 	uint32_t draw_start = sceKernelGetProcessTimeLow();
 #endif
@@ -1660,57 +1592,20 @@ void _glDrawElements_FixedFunctionIMPL(uint16_t *idx_buf, GLsizei count, uint32_
 #endif
 	for (int i = 0; i < FFP_VERTEX_ATTRIBS_NUM; i++) {
 		if (mask_state & (1 << i)) {
-#ifdef HAVE_UNPURE_TEXCOORDS
-			if (FFP_ATTRIB_IS_TEX(i) && base_texture_id != 0) {
-				int tex_id;
-				switch (i) {
-				case FFP_ATTRIB_TEX0:
-					tex_id = FFP_ATTRIB_TEX1;
-					break;
-				case FFP_ATTRIB_TEX1:
-					tex_id = FFP_ATTRIB_TEX2;
-					break;
-				default:
-					break;
-				}
+			int id = ffp_stream_attribute(i);
 #ifndef DRAW_SPEEDHACK
-				if (fluxNeedsClientRange(tex_id)) {
-					is_full_vbo = GL_FALSE;
-				}
-#endif
-				attr_idxs[attr_num++] = tex_id;				
-			} else
-#endif
-			{
-#ifndef DRAW_SPEEDHACK
-				if (fluxNeedsClientRange(i)) {
-					is_full_vbo = GL_FALSE;
-				}
-#endif
-				attr_idxs[attr_num++] = i;
+			if (flux_needs_client_range(id)) {
+				is_full_vbo = GL_FALSE;
 			}
+#endif
+			attr_idxs[attr_num++] = id;
 		}
 	}
 
 #ifndef DRAW_SPEEDHACK
 	// Detecting highest index value
 	if (!is_full_vbo && !top_idx) {
-		if ((index_type & 1) == 0)
-		{
-			for (int i = 0; i < count; i++) {
-				if (idx_buf[i] > top_idx) {
-					top_idx = idx_buf[i];
-				}
-			}
-		} else {
-			uint32_t *_idx_buf = (uint32_t *)idx_buf;
-			for (int i = 0; i < count; i++) {
-				if (_idx_buf[i] > top_idx) {
-					top_idx = _idx_buf[i];
-				}
-			}
-		}
-		top_idx += base_idx + 1;
+		top_idx = flux_max_index(idx_buf, count, index_type & 1) + base_idx + 1;
 	}
 #endif
 
@@ -1723,22 +1618,8 @@ void _glDrawElements_FixedFunctionIMPL(uint16_t *idx_buf, GLsizei count, uint32_
 #ifndef TEXTURES_SPEEDHACK
 		tex->last_frame = vgl_framecount;
 #endif
-		sampler *smp = samplers[i];
-		if (smp) {
-			vglSetTexMinFilter(&tex->gxm_tex, smp->min_filter);
-			vglSetTexMipFilter(&tex->gxm_tex, smp->mip_filter);
-			vglSetTexUMode(&tex->gxm_tex, smp->u_mode);
-			vglSetTexVMode(&tex->gxm_tex, smp->v_mode);
-			vglSetTexMipmapCount(&tex->gxm_tex, smp->use_mips ? tex->mip_count : 0);
-			tex->overridden = GL_TRUE;
-		} else if (tex->overridden) {
-			vglSetTexMinFilter(&tex->gxm_tex, tex->min_filter);
-			vglSetTexMipFilter(&tex->gxm_tex, tex->mip_filter);
-			vglSetTexUMode(&tex->gxm_tex, tex->u_mode);
-			vglSetTexVMode(&tex->gxm_tex, tex->v_mode);
-			vglSetTexMipmapCount(&tex->gxm_tex, tex->use_mips ? tex->mip_count : 0);
-			tex->overridden = GL_FALSE;
-		}
+		sampler *smp = samplers[base_texture_id + i];
+		flux_apply_sampler(tex, smp);
 		fluxTexture(i, &tex->gxm_tex);
 	}
 
@@ -2812,21 +2693,7 @@ void glEnd(void) {
 			tex->last_frame = vgl_framecount;
 #endif
 			sampler *smp = samplers[i];
-			if (smp) {
-				vglSetTexMinFilter(&tex->gxm_tex, smp->min_filter);
-				vglSetTexMipFilter(&tex->gxm_tex, smp->mip_filter);
-				vglSetTexUMode(&tex->gxm_tex, smp->u_mode);
-				vglSetTexVMode(&tex->gxm_tex, smp->v_mode);
-				vglSetTexMipmapCount(&tex->gxm_tex, smp->use_mips ? tex->mip_count : 0);
-				tex->overridden = GL_TRUE;
-			} else if (tex->overridden) {
-				vglSetTexMinFilter(&tex->gxm_tex, tex->min_filter);
-				vglSetTexMipFilter(&tex->gxm_tex, tex->mip_filter);
-				vglSetTexUMode(&tex->gxm_tex, tex->u_mode);
-				vglSetTexVMode(&tex->gxm_tex, tex->v_mode);
-				vglSetTexMipmapCount(&tex->gxm_tex, tex->use_mips ? tex->mip_count : 0);
-				tex->overridden = GL_FALSE;
-			}
+			flux_apply_sampler(tex, smp);
 			fluxTexture(i, &tex->gxm_tex);
 		}
 	} else if (texture_units[0].state) { // Texturing usage
@@ -2844,21 +2711,7 @@ void glEnd(void) {
 		tex->last_frame = vgl_framecount;
 #endif
 		sampler *smp = samplers[0];
-		if (smp) {
-			vglSetTexMinFilter(&tex->gxm_tex, smp->min_filter);
-			vglSetTexMipFilter(&tex->gxm_tex, smp->mip_filter);
-			vglSetTexUMode(&tex->gxm_tex, smp->u_mode);
-			vglSetTexVMode(&tex->gxm_tex, smp->v_mode);
-			vglSetTexMipmapCount(&tex->gxm_tex, smp->use_mips ? tex->mip_count : 0);
-			tex->overridden = GL_TRUE;
-		} else if (tex->overridden) {
-			vglSetTexMinFilter(&tex->gxm_tex, tex->min_filter);
-			vglSetTexMipFilter(&tex->gxm_tex, tex->mip_filter);
-			vglSetTexUMode(&tex->gxm_tex, tex->u_mode);
-			vglSetTexVMode(&tex->gxm_tex, tex->v_mode);
-			vglSetTexMipmapCount(&tex->gxm_tex, tex->use_mips ? tex->mip_count : 0);
-			tex->overridden = GL_FALSE;
-		}
+		flux_apply_sampler(tex, smp);
 		fluxTexture(0, &tex->gxm_tex);
 	} else { // No texturing usage
 		ffp_vertex_attrib_state = (1 << FFP_ATTRIB_POSITION) | (1 << FFP_ATTRIB_COLOR);
@@ -2904,7 +2757,7 @@ void glEnd(void) {
 		break;
 	}
 
-	sceGxmDraw(gxm_context, prim, SCE_GXM_INDEX_FORMAT_U16, ptr, index_count);
+	flux_draw(gxm_context, prim, SCE_GXM_INDEX_FORMAT_U16, ptr, index_count);
 
 	// Moving legacy pool address offset
 	if (texture_units[1].state) {
@@ -3688,6 +3541,7 @@ void glLightfv(GLenum light, GLenum pname, const GLfloat *params) {
 		break;
 	case GL_POSITION:
 		vector4f_matrix4x4_mult(&lights_positions[light - GL_LIGHT0].r, modelview_matrix, params);
+		flux_prepare_light((float *)&lights_positions[light - GL_LIGHT0]);
 		flag_dirty_ffp_unif(shading_mode == SMOOTH, LIGHTS_POSITIONS_V_UNIF, LIGHTS_POSITIONS_F_UNIF)
 		break;
 	case GL_CONSTANT_ATTENUATION:
@@ -3767,6 +3621,7 @@ void glLightxv(GLenum light, GLenum pname, const GLfixed *params) {
 		v.b = (float)params[2] / 65536.0f;
 		v.a = (float)params[3] / 65536.0f;
 		vector4f_matrix4x4_mult(&lights_positions[light - GL_LIGHT0].r, modelview_matrix, &v);
+		flux_prepare_light((float *)&lights_positions[light - GL_LIGHT0]);
 		flag_dirty_ffp_unif(shading_mode == SMOOTH, LIGHTS_POSITIONS_V_UNIF, LIGHTS_POSITIONS_F_UNIF)
 		break;
 	case GL_CONSTANT_ATTENUATION:

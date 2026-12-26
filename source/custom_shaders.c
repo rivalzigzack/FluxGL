@@ -24,6 +24,8 @@
 #define _GNU_SOURCE
 #include <string.h>
 #include "shared.h"
+#include "flux_sampler.h"
+#include "flux_max_index.h"
 #include "utils/glsl_utils.h"
 #include "utils/shacccg_paramquery.h"
 #if defined(HAVE_SHADER_CACHE) || defined(HAVE_TEX_CACHE)
@@ -425,67 +427,7 @@ typedef struct {
 } program;
 
 #if defined(HAVE_VERTEX_LAYOUT_CACHE) && !defined(STRICT_DRAW_COMPLIANCE) && !defined(DRAW_SPEEDHACK)
-enum {
-	VERTEX_LAYOUT_MULTI_DRAW,
-	VERTEX_LAYOUT_ARRAYS,
-	VERTEX_LAYOUT_ELEMENTS
-};
-
-typedef struct {
-	program *prog;
-	vao *vao;
-	uint32_t prog_version;
-	uint32_t vao_version;
-	uint8_t type;
-	uint8_t variant;
-	GLboolean is_packed;
-	GLboolean is_full_vbo;
-	SceGxmVertexAttribute attr[VERTEX_ATTRIBS_NUM];
-	SceGxmVertexStream stream[VERTEX_ATTRIBS_NUM];
-	SceGxmVertexProgram *vprog;
-} vertex_layout_cache_entry;
-
-#define VERTEX_LAYOUT_CACHE_ENTRIES 4
-static uint32_t vertex_program_layout_current_ver = 0;
-static vertex_layout_cache_entry vertex_layout_cache[VERTEX_LAYOUT_CACHE_ENTRIES] = {};
-static uint8_t vertex_layout_cache_id = 0;
-
-static inline __attribute__((always_inline)) vertex_layout_cache_entry *vertex_layout_lookup(program *p, uint8_t type, uint8_t variant) {
-	for (uint32_t i = 0; i < VERTEX_LAYOUT_CACHE_ENTRIES; i++) {
-		vertex_layout_cache_entry *entry = &vertex_layout_cache[i];
-		if (entry->prog == p && entry->vao == cur_vao && entry->type == type && entry->prog_version == p->vertex_layout_version && entry->vao_version == cur_vao->vertex_layout_version && entry->variant == variant) {
-			return entry;
-		}
-	}
-	return NULL;
-}
-
-static inline __attribute__((always_inline)) vertex_layout_cache_entry *vertex_layout_lookup_simple(program *p, uint8_t type) {
-	for (uint32_t i = 0; i < VERTEX_LAYOUT_CACHE_ENTRIES; i++) {
-		vertex_layout_cache_entry *entry = &vertex_layout_cache[i];
-		if (entry->prog == p && entry->vao == cur_vao && entry->type == type && entry->prog_version == p->vertex_layout_version && entry->vao_version == cur_vao->vertex_layout_version) {
-			return entry;
-		}
-	}
-	return NULL;
-}
-
-static inline __attribute__((always_inline)) void vertex_layout_cache_insert(program *p, uint8_t type, uint8_t variant,
-	GLboolean is_packed, GLboolean is_full_vbo, const SceGxmVertexAttribute *attributes, const SceGxmVertexStream *streams) {
-	vertex_layout_cache_entry *entry = &vertex_layout_cache[vertex_layout_cache_id];
-	vertex_layout_cache_id = (vertex_layout_cache_id + 1) & (VERTEX_LAYOUT_CACHE_ENTRIES - 1);
-	entry->prog = p;
-	entry->vao = cur_vao;
-	entry->prog_version = p->vertex_layout_version;
-	entry->vao_version = cur_vao->vertex_layout_version;
-	entry->type = type;
-	entry->variant = variant;
-	entry->is_packed = is_packed;
-	entry->is_full_vbo = is_full_vbo;
-	vgl_fast_memcpy(entry->attr, attributes, p->attr_num * sizeof(SceGxmVertexAttribute));
-	vgl_fast_memcpy(entry->stream, streams, p->attr_num * sizeof(SceGxmVertexStream));
-	entry->vprog = p->vprog;
-}
+#include "flux_layout.inc"
 
 static inline __attribute__((always_inline)) void vertex_layout_setup_ptrs(program *p, GLboolean is_packed,
 	uint32_t first, uint32_t packed_count, uint32_t unpacked_count, void **ptrs) {
@@ -537,10 +479,10 @@ static inline __attribute__((always_inline)) void vertex_layout_setup_ptrs(progr
 
 #include "flux_single.inc"
 
-static inline __attribute__((always_inline)) void fluxBindLayout(program *p,
+static inline __attribute__((always_inline)) void flux_bind_layout(program *p,
 	vertex_layout_cache_entry *entry, uint32_t first, uint32_t count) {
 	void *ptrs[VERTEX_ATTRIBS_NUM];
-	GLboolean single = !entry->is_packed && fluxSingleStream(p, first, ptrs);
+	GLboolean single = !entry->is_packed && flux_single_stream(p, first, ptrs);
 	if (!single)
 		vertex_layout_setup_ptrs(p, entry->is_packed, first, count, count, ptrs);
 	p->vprog = entry->vprog;
@@ -903,6 +845,7 @@ void reset_custom_shaders(void) {
 #if defined(HAVE_VERTEX_LAYOUT_CACHE) && !defined(STRICT_DRAW_COMPLIANCE) && !defined(DRAW_SPEEDHACK)
 	vgl_memset(&vertex_layout_cache, 0, sizeof(vertex_layout_cache));
 	vertex_layout_cache_id = 0;
+	vgl_memset(vertex_layout_last, 0, sizeof(vertex_layout_last));
 #endif
 
 	// Init custom shaders
@@ -914,7 +857,7 @@ void reset_custom_shaders(void) {
 	}
 }
 
-void _glMultiDrawArrays_CustomShadersIMPL(SceGxmPrimitiveType gxm_p, uint16_t *idx_ptr, const GLint *first, const GLsizei *count, GLint lowest, GLsizei highest, GLsizei drawcount) {
+void _glMultiDrawArrays_CustomShadersIMPL(SceGxmPrimitiveType gxm_p, uint16_t *idx_ptr, const GLint *first, const GLsizei *count, GLint lowest, GLsizei highest, GLsizei drawcount, const GLsizei *idx_counts, const uint16_t *const *idx_ptrs) {
 #ifdef HAVE_PROFILING
 	uint32_t draw_start = sceKernelGetProcessTimeLow();
 #endif
@@ -938,25 +881,7 @@ void _glMultiDrawArrays_CustomShadersIMPL(SceGxmPrimitiveType gxm_p, uint16_t *i
 			tex->last_frame = vgl_framecount;
 #endif
 			sampler *smp = samplers[(int)p->frag_texunits[i]->sampler_index];
-			if (smp) {
-				vglSetTexMinFilter(&tex->gxm_tex, smp->min_filter);
-				vglSetTexMipFilter(&tex->gxm_tex, smp->mip_filter);
-				vglSetTexMagFilter(&tex->gxm_tex, smp->mag_filter);
-				vglSetTexUMode(&tex->gxm_tex, smp->u_mode);
-				vglSetTexVMode(&tex->gxm_tex, smp->v_mode);
-				vglSetTexMipmapCount(&tex->gxm_tex, smp->use_mips ? tex->mip_count : 0);
-				vglSetTexLodBias(&tex->gxm_tex, smp->lod_bias);
-				tex->overridden = GL_TRUE;
-			} else if (tex->overridden) {
-				vglSetTexMinFilter(&tex->gxm_tex, tex->min_filter);
-				vglSetTexMipFilter(&tex->gxm_tex, tex->mip_filter);
-				vglSetTexMagFilter(&tex->gxm_tex, tex->mag_filter);
-				vglSetTexUMode(&tex->gxm_tex, tex->u_mode);
-				vglSetTexVMode(&tex->gxm_tex, tex->v_mode);
-				vglSetTexMipmapCount(&tex->gxm_tex, tex->use_mips ? tex->mip_count : 0);
-				vglSetTexLodBias(&tex->gxm_tex, tex->lod_bias);
-				tex->overridden = GL_FALSE;
-			}
+			flux_apply_sampler(tex, smp);
 			fluxTexture(i, &tex->gxm_tex);
 #ifdef HAVE_GLSL_TEXTURE_SIZE
 			update_texture_size_uniform(p->frag_texunits[i], tex);
@@ -978,24 +903,8 @@ void _glMultiDrawArrays_CustomShadersIMPL(SceGxmPrimitiveType gxm_p, uint16_t *i
 			tex->last_frame = vgl_framecount;
 #endif
 			sampler *smp = samplers[(int)p->vert_texunits[i]->sampler_index];
-			if (smp) {
-				vglSetTexMinFilter(&tex->gxm_tex, smp->min_filter);
-				vglSetTexMipFilter(&tex->gxm_tex, smp->mip_filter);
-				vglSetTexMagFilter(&tex->gxm_tex, smp->mag_filter);
-				vglSetTexUMode(&tex->gxm_tex, smp->u_mode);
-				vglSetTexVMode(&tex->gxm_tex, smp->v_mode);
-				vglSetTexMipmapCount(&tex->gxm_tex, smp->use_mips ? tex->mip_count : 0);
-				tex->overridden = GL_TRUE;
-			} else if (tex->overridden) {
-				vglSetTexMinFilter(&tex->gxm_tex, tex->min_filter);
-				vglSetTexMipFilter(&tex->gxm_tex, tex->mip_filter);
-				vglSetTexMagFilter(&tex->gxm_tex, tex->mag_filter);
-				vglSetTexUMode(&tex->gxm_tex, tex->u_mode);
-				vglSetTexVMode(&tex->gxm_tex, tex->v_mode);
-				vglSetTexMipmapCount(&tex->gxm_tex, tex->use_mips ? tex->mip_count : 0);
-				tex->overridden = GL_FALSE;
-			}
-			sceGxmSetVertexTexture(gxm_context, i, &tex->gxm_tex);
+			flux_apply_sampler(tex, smp);
+			flux_vertex_texture(i, &tex->gxm_tex);
 #ifndef SAMPLERS_SPEEDHACK
 		}
 #endif
@@ -1004,6 +913,7 @@ void _glMultiDrawArrays_CustomShadersIMPL(SceGxmPrimitiveType gxm_p, uint16_t *i
 #if defined(HAVE_VERTEX_LAYOUT_CACHE) && !defined(STRICT_DRAW_COMPLIANCE) && !defined(DRAW_SPEEDHACK)
 	vertex_layout_cache_entry *layout_entry = vertex_layout_lookup(p, VERTEX_LAYOUT_MULTI_DRAW, 0);
 	if (layout_entry) {
+		FLUX_COUNT(layout_hits);
 #ifdef HAVE_PROFILING
 		vgl_vcache_stats.layout_hits++;
 #endif
@@ -1026,7 +936,7 @@ void _glMultiDrawArrays_CustomShadersIMPL(SceGxmPrimitiveType gxm_p, uint16_t *i
 					fluxStream(i, cur_vao->vertex_attrib_value[attr_idx]);
 				}
 			}
-			sceGxmDraw(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U16, idx_ptr, count[j]);
+			flux_draw(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U16, idx_ptrs ? idx_ptrs[j] : idx_ptr, idx_counts ? idx_counts[j] : count[j]);
 		}
 #ifdef HAVE_PROFILING
 		shaders_draw_profiler_cnt += sceKernelGetProcessTimeLow() - draw_start;
@@ -1034,6 +944,7 @@ void _glMultiDrawArrays_CustomShadersIMPL(SceGxmPrimitiveType gxm_p, uint16_t *i
 #endif
 		return;
 	}
+	FLUX_COUNT(layout_misses);
 #ifdef HAVE_PROFILING
 	vgl_vcache_stats.layout_misses++;
 #endif
@@ -1143,7 +1054,7 @@ void _glMultiDrawArrays_CustomShadersIMPL(SceGxmPrimitiveType gxm_p, uint16_t *i
 	// Uploading new vertex program
 	patch_vertex_program(p->vshader->id, attributes, p->attr_num, streams, p->attr_num, &p->vprog);
 #if defined(HAVE_VERTEX_LAYOUT_CACHE) && !defined(STRICT_DRAW_COMPLIANCE) && !defined(DRAW_SPEEDHACK)
-	vertex_layout_cache_insert(p, VERTEX_LAYOUT_MULTI_DRAW, 0, is_packed, GL_FALSE, attributes, streams);
+	vertex_layout_cache_insert(p, VERTEX_LAYOUT_MULTI_DRAW, 0, is_packed, GL_FALSE, streams);
 #endif
 	fluxVertex(p->vprog);
 
@@ -1174,7 +1085,7 @@ void _glMultiDrawArrays_CustomShadersIMPL(SceGxmPrimitiveType gxm_p, uint16_t *i
 			}
 		}
 		
-		sceGxmDraw(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U16, idx_ptr, count[j]);
+		flux_draw(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U16, idx_ptrs ? idx_ptrs[j] : idx_ptr, idx_counts ? idx_counts[j] : count[j]);
 	}
 	if (!p->has_unaligned_attrs) {
 		for (int i = 0; i < p->attr_num; i++) {
@@ -1217,25 +1128,7 @@ GLboolean _glDrawArrays_CustomShadersIMPL(GLint first, GLsizei count, GLboolean 
 			tex->last_frame = vgl_framecount;
 #endif
 			sampler *smp = samplers[(int)p->frag_texunits[i]->sampler_index];
-			if (smp) {
-				vglSetTexMinFilter(&tex->gxm_tex, smp->min_filter);
-				vglSetTexMipFilter(&tex->gxm_tex, smp->mip_filter);
-				vglSetTexMagFilter(&tex->gxm_tex, smp->mag_filter);
-				vglSetTexUMode(&tex->gxm_tex, smp->u_mode);
-				vglSetTexVMode(&tex->gxm_tex, smp->v_mode);
-				vglSetTexMipmapCount(&tex->gxm_tex, smp->use_mips ? tex->mip_count : 0);
-				vglSetTexLodBias(&tex->gxm_tex, smp->lod_bias);
-				tex->overridden = GL_TRUE;
-			} else if (tex->overridden) {
-				vglSetTexMinFilter(&tex->gxm_tex, tex->min_filter);
-				vglSetTexMipFilter(&tex->gxm_tex, tex->mip_filter);
-				vglSetTexMagFilter(&tex->gxm_tex, tex->mag_filter);
-				vglSetTexUMode(&tex->gxm_tex, tex->u_mode);
-				vglSetTexVMode(&tex->gxm_tex, tex->v_mode);
-				vglSetTexMipmapCount(&tex->gxm_tex, tex->use_mips ? tex->mip_count : 0);
-				vglSetTexLodBias(&tex->gxm_tex, tex->lod_bias);
-				tex->overridden = GL_FALSE;
-			}
+			flux_apply_sampler(tex, smp);
 			fluxTexture(i, &tex->gxm_tex);
 #ifdef HAVE_GLSL_TEXTURE_SIZE
 			update_texture_size_uniform(p->frag_texunits[i], tex);
@@ -1257,24 +1150,8 @@ GLboolean _glDrawArrays_CustomShadersIMPL(GLint first, GLsizei count, GLboolean 
 			tex->last_frame = vgl_framecount;
 #endif
 			sampler *smp = samplers[(int)p->vert_texunits[i]->sampler_index];
-			if (smp) {
-				vglSetTexMinFilter(&tex->gxm_tex, smp->min_filter);
-				vglSetTexMipFilter(&tex->gxm_tex, smp->mip_filter);
-				vglSetTexMagFilter(&tex->gxm_tex, smp->mag_filter);
-				vglSetTexUMode(&tex->gxm_tex, smp->u_mode);
-				vglSetTexVMode(&tex->gxm_tex, smp->v_mode);
-				vglSetTexMipmapCount(&tex->gxm_tex, smp->use_mips ? tex->mip_count : 0);
-				tex->overridden = GL_TRUE;
-			} else if (tex->overridden) {
-				vglSetTexMinFilter(&tex->gxm_tex, tex->min_filter);
-				vglSetTexMipFilter(&tex->gxm_tex, tex->mip_filter);
-				vglSetTexMagFilter(&tex->gxm_tex, tex->mag_filter);
-				vglSetTexUMode(&tex->gxm_tex, tex->u_mode);
-				vglSetTexVMode(&tex->gxm_tex, tex->v_mode);
-				vglSetTexMipmapCount(&tex->gxm_tex, tex->use_mips ? tex->mip_count : 0);
-				tex->overridden = GL_FALSE;
-			}
-			sceGxmSetVertexTexture(gxm_context, i, &tex->gxm_tex);
+			flux_apply_sampler(tex, smp);
+			flux_vertex_texture(i, &tex->gxm_tex);
 #ifndef SAMPLERS_SPEEDHACK
 		}
 #endif
@@ -1284,16 +1161,18 @@ GLboolean _glDrawArrays_CustomShadersIMPL(GLint first, GLsizei count, GLboolean 
 	uint8_t layout_variant = instanced ? 1 : 0;
 	vertex_layout_cache_entry *layout_entry = vertex_layout_lookup(p, VERTEX_LAYOUT_ARRAYS, layout_variant);
 	if (layout_entry) {
+		FLUX_COUNT(layout_hits);
 #ifdef HAVE_PROFILING
 		vgl_vcache_stats.layout_hits++;
 #endif
-		fluxBindLayout(p, layout_entry, first, count);
+		flux_bind_layout(p, layout_entry, first, count);
 #ifdef HAVE_PROFILING
 		shaders_draw_profiler_cnt += sceKernelGetProcessTimeLow() - draw_start;
 		shaders_draw_cnt++;
 #endif
 		return GL_TRUE;
 	}
+	FLUX_COUNT(layout_misses);
 #ifdef HAVE_PROFILING
 	vgl_vcache_stats.layout_misses++;
 #endif
@@ -1418,7 +1297,7 @@ GLboolean _glDrawArrays_CustomShadersIMPL(GLint first, GLsizei count, GLboolean 
 	// Uploading new vertex program
 	patch_vertex_program(p->vshader->id, attributes, p->attr_num, streams, p->attr_num, &p->vprog);
 #if defined(HAVE_VERTEX_LAYOUT_CACHE) && !defined(STRICT_DRAW_COMPLIANCE) && !defined(DRAW_SPEEDHACK)
-	vertex_layout_cache_insert(p, VERTEX_LAYOUT_ARRAYS, layout_variant, is_packed, GL_FALSE, attributes, streams);
+	vertex_layout_cache_insert(p, VERTEX_LAYOUT_ARRAYS, layout_variant, is_packed, GL_FALSE, streams);
 #endif
 	fluxVertex(p->vprog);
 
@@ -1482,25 +1361,7 @@ GLboolean _glDrawElements_CustomShadersIMPL(uint16_t *idx_buf, GLsizei count, ui
 			tex->last_frame = vgl_framecount;
 #endif
 			sampler *smp = samplers[(int)p->frag_texunits[i]->sampler_index];
-			if (smp) {
-				vglSetTexMinFilter(&tex->gxm_tex, smp->min_filter);
-				vglSetTexMipFilter(&tex->gxm_tex, smp->mip_filter);
-				vglSetTexMagFilter(&tex->gxm_tex, smp->mag_filter);
-				vglSetTexUMode(&tex->gxm_tex, smp->u_mode);
-				vglSetTexVMode(&tex->gxm_tex, smp->v_mode);
-				vglSetTexMipmapCount(&tex->gxm_tex, smp->use_mips ? tex->mip_count : 0);
-				vglSetTexLodBias(&tex->gxm_tex, smp->lod_bias);
-				tex->overridden = GL_TRUE;
-			} else if (tex->overridden) {
-				vglSetTexMinFilter(&tex->gxm_tex, tex->min_filter);
-				vglSetTexMipFilter(&tex->gxm_tex, tex->mip_filter);
-				vglSetTexMagFilter(&tex->gxm_tex, tex->mag_filter);
-				vglSetTexUMode(&tex->gxm_tex, tex->u_mode);
-				vglSetTexVMode(&tex->gxm_tex, tex->v_mode);
-				vglSetTexMipmapCount(&tex->gxm_tex, tex->use_mips ? tex->mip_count : 0);
-				vglSetTexLodBias(&tex->gxm_tex, tex->lod_bias);
-				tex->overridden = GL_FALSE;
-			}
+			flux_apply_sampler(tex, smp);
 			fluxTexture(i, &tex->gxm_tex);
 #ifdef HAVE_GLSL_TEXTURE_SIZE
 			update_texture_size_uniform(p->frag_texunits[i], tex);
@@ -1522,59 +1383,39 @@ GLboolean _glDrawElements_CustomShadersIMPL(uint16_t *idx_buf, GLsizei count, ui
 			tex->last_frame = vgl_framecount;
 #endif
 			sampler *smp = samplers[(int)p->vert_texunits[i]->sampler_index];
-			if (smp) {
-				vglSetTexMinFilter(&tex->gxm_tex, smp->min_filter);
-				vglSetTexMipFilter(&tex->gxm_tex, smp->mip_filter);
-				vglSetTexMagFilter(&tex->gxm_tex, smp->mag_filter);
-				vglSetTexUMode(&tex->gxm_tex, smp->u_mode);
-				vglSetTexVMode(&tex->gxm_tex, smp->v_mode);
-				vglSetTexMipmapCount(&tex->gxm_tex, smp->use_mips ? tex->mip_count : 0);
-				tex->overridden = GL_TRUE;
-			} else if (tex->overridden) {
-				vglSetTexMinFilter(&tex->gxm_tex, tex->min_filter);
-				vglSetTexMipFilter(&tex->gxm_tex, tex->mip_filter);
-				vglSetTexMagFilter(&tex->gxm_tex, tex->mag_filter);
-				vglSetTexUMode(&tex->gxm_tex, tex->u_mode);
-				vglSetTexVMode(&tex->gxm_tex, tex->v_mode);
-				vglSetTexMipmapCount(&tex->gxm_tex, tex->use_mips ? tex->mip_count : 0);
-				tex->overridden = GL_FALSE;
-			}
-			sceGxmSetVertexTexture(gxm_context, i, &tex->gxm_tex);
+			flux_apply_sampler(tex, smp);
+			flux_vertex_texture(i, &tex->gxm_tex);
 #ifndef SAMPLERS_SPEEDHACK
 		}
 #endif
 	}
 
 #if defined(HAVE_VERTEX_LAYOUT_CACHE) && !defined(STRICT_DRAW_COMPLIANCE) && !defined(DRAW_SPEEDHACK)
-	vertex_layout_cache_entry *layout_entry = vertex_layout_lookup_simple(p, VERTEX_LAYOUT_ELEMENTS);
+	vertex_layout_cache_entry *layout_entry = vertex_layout_lookup(p, VERTEX_LAYOUT_ELEMENTS, (uint8_t)index_type);
+#ifndef INDICES_SPEEDHACK
+	// A small U32 client range can use the U16 stream variant after scanning.
+	if (!layout_entry && (index_type & 1)) {
+		layout_entry = vertex_layout_lookup(p, VERTEX_LAYOUT_ELEMENTS, (uint8_t)(index_type & ~1));
+	}
+#endif
 	if (layout_entry) {
 		if (!layout_entry->is_full_vbo && !top_idx) {
-			if ((index_type & 1) == 0) {
-				for (int i = 0; i < count; i++) {
-					if (idx_buf[i] > top_idx) {
-						top_idx = idx_buf[i];
-					}
-				}
-			} else {
-				uint32_t *_idx_buf = (uint32_t *)idx_buf;
-				for (int i = 0; i < count; i++) {
-					if (_idx_buf[i] > top_idx) {
-						top_idx = _idx_buf[i];
-					}
-				}
-			}
-			top_idx += base_idx + 1;
+			top_idx = flux_max_index(idx_buf, count, index_type & 1) + base_idx + 1;
 		}
 #ifndef INDICES_SPEEDHACK
 		if (top_idx && top_idx < 0xFFFF) {
 			index_type &= ~1;
 		}
 #endif
-		if (layout_entry->variant == (uint8_t)index_type) {
+		if (layout_entry->variant != (uint8_t)index_type) {
+			layout_entry = vertex_layout_lookup(p, VERTEX_LAYOUT_ELEMENTS, (uint8_t)index_type);
+		}
+		if (layout_entry) {
+			FLUX_COUNT(layout_hits);
 #ifdef HAVE_PROFILING
 			vgl_vcache_stats.layout_hits++;
 #endif
-			fluxBindLayout(p, layout_entry, 0, top_idx);
+			flux_bind_layout(p, layout_entry, 0, top_idx);
 #ifdef HAVE_PROFILING
 			shaders_draw_profiler_cnt += sceKernelGetProcessTimeLow() - draw_start;
 			shaders_draw_cnt++;
@@ -1582,6 +1423,7 @@ GLboolean _glDrawElements_CustomShadersIMPL(uint16_t *idx_buf, GLsizei count, ui
 			return GL_TRUE;
 		}
 	}
+	FLUX_COUNT(layout_misses);
 #ifdef HAVE_PROFILING
 	vgl_vcache_stats.layout_misses++;
 #endif
@@ -1651,21 +1493,7 @@ GLboolean _glDrawElements_CustomShadersIMPL(uint16_t *idx_buf, GLsizei count, ui
 
 	// Detecting highest index value
 	if (!is_full_vbo && !top_idx) {
-		if ((index_type & 1) == 0) {
-			for (int i = 0; i < count; i++) {
-				if (idx_buf[i] > top_idx) {
-					top_idx = idx_buf[i];
-				}
-			}
-		} else {
-			uint32_t *_idx_buf = (uint32_t *)idx_buf;
-			for (int i = 0; i < count; i++) {
-				if (_idx_buf[i] > top_idx) {
-					top_idx = _idx_buf[i];
-				}
-			}
-		}
-		top_idx += base_idx + 1;
+		top_idx = flux_max_index(idx_buf, count, index_type & 1) + base_idx + 1;
 	}
 
 #ifdef STRICT_DRAW_COMPLIANCE
@@ -1750,7 +1578,7 @@ GLboolean _glDrawElements_CustomShadersIMPL(uint16_t *idx_buf, GLsizei count, ui
 	// Uploading new vertex program
 	patch_vertex_program(p->vshader->id, attributes, p->attr_num, streams, p->attr_num, &p->vprog);
 #if defined(HAVE_VERTEX_LAYOUT_CACHE) && !defined(STRICT_DRAW_COMPLIANCE) && !defined(DRAW_SPEEDHACK)
-	vertex_layout_cache_insert(p, VERTEX_LAYOUT_ELEMENTS, (uint8_t)index_type, is_packed, is_full_vbo, attributes, streams);
+	vertex_layout_cache_insert(p, VERTEX_LAYOUT_ELEMENTS, (uint8_t)index_type, is_packed, is_full_vbo, streams);
 #endif
 	fluxVertex(p->vprog);
 

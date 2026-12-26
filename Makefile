@@ -167,6 +167,13 @@ ifeq ($(LOG_ERRORS),1)
 CFLAGS += -DLOG_ERRORS
 endif
 
+ifeq ($(FLUX_PROFILER),1)
+CFLAGS += -DFLUX_PROFILER
+endif
+ifeq ($(FLUX_SCALAR_INDICES),1)
+CFLAGS += -DFLUX_SCALAR_INDICES
+endif
+
 ifeq ($(HAVE_PROFILING),1)
 CFLAGS += -DHAVE_PROFILING
 endif
@@ -299,11 +306,15 @@ CXXFLAGS  = $(CFLAGS) -fexceptions -std=gnu++11 -Wno-write-strings
 all: $(TARGET).a
 
 source/debug.o: source/utils/font_utils.h
+source/custom_shaders.o source/ffp.o: source/flux_sampler.h source/flux_max_index.h
+source/ffp.o: source/flux_light.h
+source/custom_shaders.o: source/flux_layout.inc
 source/custom_shaders.o: source/flux_uniform.inc
-source/ffp.o: source/flux_ffp.inc
+source/ffp.o: source/flux_gxp.inc source/flux_ffp.inc $(wildcard source/shaders/ffp*.h)
 source/custom_shaders.o: source/flux_single.inc
-source/draw.o: source/flux_widen.inc source/flux_batch.h source/flux_prepared.inc source/flux_elements.inc source/flux_ranges.inc
-$(OBJS): source/vitaGL.h source/shared.h source/flux_stream.h
+source/gxm.o: source/flux_purge.inc
+source/draw.o: source/flux_widen.inc source/flux_indices.h source/flux_batch.h source/flux_prepared.inc source/flux_elements.inc source/flux_ranges.inc source/flux_reuse.inc
+$(OBJS): source/flux_profiler.h source/utils/gpu_utils.h source/utils/mem_utils.h source/vitaGL.h source/shared.h source/flux_stream.h source/flux_bind.h
 
 $(TARGET).a: $(OBJS)
 	$(AR) -rc $@ $^

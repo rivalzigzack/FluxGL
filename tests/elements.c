@@ -36,7 +36,7 @@ static uint8_t *vgl_reserve_data_pool(uint32_t n) {
 	circular_data_pool_ptr[0] += n;
 	return p;
 }
-static void submitBatch(GLenum mode, uint16_t *idx, GLsizei n, GLsizei ranges, int source) {
+static void submit_batch(GLenum mode, uint16_t *idx, GLsizei n, GLsizei ranges, int source) {
 	assert(mode <= GL_TRIANGLES && ranges > 1 && ((uintptr_t)idx % 4) == 0);
 	saved_width = source == FLUX_TEMP32 ? 4 : 2;
 	saved_count = n;
@@ -72,11 +72,11 @@ static void testBenchmark(void) {
 	vbo b = {src, sizeof(src), 0};
 	reset();
 	vglSetElementCopyBudget(0);
-	fluxDrawElementsRuns(&b, GL_TRIANGLES, counts, GL_UNSIGNED_SHORT, offsets, 512);
+	flux_draw_elements_runs(&b, GL_TRIANGLES, counts, GL_UNSIGNED_SHORT, offsets, 512);
 	assert(!error && !gathered && calls == 512 && batch_stats.fallbacks == 1);
 	reset();
 	vglSetElementCopyBudget(8192);
-	fluxDrawElementsRuns(&b, GL_TRIANGLES, counts, GL_UNSIGNED_SHORT, offsets, 512);
+	flux_draw_elements_runs(&b, GL_TRIANGLES, counts, GL_UNSIGNED_SHORT, offsets, 512);
 	assert(!error && !calls && gathered == 1 && saved_count == 3072 && saved_width == 2);
 	assert(circular_data_pool_ptr[0] == pool + 6144);
 	for (int i = 0; i < 512; ++i)
@@ -84,7 +84,7 @@ static void testBenchmark(void) {
 	// Two contiguous blocks, a repeated span and halfword-only alignment.
 	const void *mixed[] = {OFFSET(26), OFFSET(38), OFFSET(2), OFFSET(14), OFFSET(14)};
 	reset();
-	fluxDrawElementsRuns(&b, GL_TRIANGLES, counts, GL_UNSIGNED_SHORT, mixed, 5);
+	flux_draw_elements_runs(&b, GL_TRIANGLES, counts, GL_UNSIGNED_SHORT, mixed, 5);
 	assert(!error && !calls && gathered == 1 && saved_count == 30);
 	for (int i = 0; i < 5; ++i)
 		assert(!memcmp(captured + i * 12, (uint8_t *)src + (uintptr_t)mixed[i], 12));
@@ -100,49 +100,49 @@ static void testGather(void) {
 	const void *off[] = {OFFSET(24), OFFSET(UINTPTR_MAX), OFFSET(0), OFFSET(24)};
 	reset();
 	vglSetElementCopyBudget(36);
-	fluxDrawElementsRuns(&b, GL_TRIANGLES, n, GL_UNSIGNED_INT, off, 4);
+	flux_draw_elements_runs(&b, GL_TRIANGLES, n, GL_UNSIGNED_INT, off, 4);
 	assert(gathered == 1 && !calls && !error && saved_width == 4 && saved_count == 9);
 	assert(!memcmp(captured, src+6, 12) && !memcmp(captured+12, src, 12));
 	assert(!memcmp(captured+24, src+6, 12));
 	reset();
 	vglSetElementCopyBudget(35);
-	fluxDrawElementsRuns(&b, GL_TRIANGLES, n, GL_UNSIGNED_INT, off, 4);
+	flux_draw_elements_runs(&b, GL_TRIANGLES, n, GL_UNSIGNED_INT, off, 4);
 	assert(!gathered && calls == 3 && circular_data_pool_ptr[0] == pool);
 	reset();
 	vglSetElementCopyBudget(UINT32_MAX);
 	assert(element_copy_budget == 32768);
 	circular_data_pool_ptr[0] = pool + 1;
-	fluxDrawElementsRuns(&b, GL_TRIANGLES, n, GL_UNSIGNED_SHORT, off, 4);
+	flux_draw_elements_runs(&b, GL_TRIANGLES, n, GL_UNSIGNED_SHORT, off, 4);
 	assert(gathered == 1 && saved_width == 2 && saved_count == 9);
 	assert(circular_data_pool_ptr[0] == pool + 24);
 	assert(!memcmp(captured, src+6, 6) && !memcmp(captured+6, src, 6));
 	reset();
 	circular_data_pool_limit[0] = pool + 19;
-	fluxDrawElementsRuns(&b, GL_TRIANGLES, n, GL_UNSIGNED_SHORT, off, 4);
+	flux_draw_elements_runs(&b, GL_TRIANGLES, n, GL_UNSIGNED_SHORT, off, 4);
 	assert(!gathered && calls == 3 && circular_data_pool_ptr[0] == pool);
 	reset();
 	n[0] = 2;
-	fluxDrawElementsRuns(&b, GL_TRIANGLES, n, GL_UNSIGNED_SHORT, off, 4);
+	flux_draw_elements_runs(&b, GL_TRIANGLES, n, GL_UNSIGNED_SHORT, off, 4);
 	assert(!gathered && calls == 3);
 	reset();
 	n[0] = 3;
 	off[3] = OFFSET(sizeof(src));
-	fluxDrawElementsRuns(&b, GL_TRIANGLES, n, GL_UNSIGNED_SHORT, off, 4);
+	flux_draw_elements_runs(&b, GL_TRIANGLES, n, GL_UNSIGNED_SHORT, off, 4);
 	assert(!calls && !gathered && error == GL_INVALID_OPERATION);
 	reset();
 	off[0] = OFFSET(0);
 	off[2] = OFFSET(6);
 	off[3] = OFFSET(12);
-	fluxDrawElementsRuns(&b, GL_TRIANGLES, n, GL_UNSIGNED_SHORT, off, 4);
+	flux_draw_elements_runs(&b, GL_TRIANGLES, n, GL_UNSIGNED_SHORT, off, 4);
 	assert(!gathered && calls == 1 && sizes[0] == 9);
 	reset();
 	n[0] = n[2] = 4096;
 	off[0] = OFFSET(16384);
 	off[2] = OFFSET(0);
-	fluxDrawElementsRuns(&b, GL_POINTS, n, GL_UNSIGNED_INT, off, 3);
+	flux_draw_elements_runs(&b, GL_POINTS, n, GL_UNSIGNED_INT, off, 3);
 	assert(gathered && saved_count == 8192 && circular_data_pool_ptr[0] == pool + 32768);
 	reset();
-	fluxDrawElementsRuns(&b, GL_POINTS, n, GL_UNSIGNED_INT, off, 4);
+	flux_draw_elements_runs(&b, GL_POINTS, n, GL_UNSIGNED_INT, off, 4);
 	assert(!gathered && calls == 3);
 	vglSetElementCopyBudget(0);
 	reset();
@@ -159,7 +159,7 @@ int main(void) {
 		counts[i] = 6;
 		offsets[i] = OFFSET(i * 12);
 	}
-	fluxDrawElementsRuns(&buffer, GL_TRIANGLES, counts, GL_UNSIGNED_SHORT, offsets, 512);
+	flux_draw_elements_runs(&buffer, GL_TRIANGLES, counts, GL_UNSIGNED_SHORT, offsets, 512);
 	assert(!error && calls == 1 && sizes[0] == 3072 && starts[0] == 0);
 	assert(batch_stats.batches == 1 && batch_stats.source_draws == 512);
 	assert(batch_stats.submitted_draws == 1 && !batch_stats.fallbacks);
@@ -168,7 +168,7 @@ int main(void) {
 	counts[1] = counts[2] = 3;
 	offsets[1] = OFFSET(4 * counts[0]);
 	offsets[2] = OFFSET(4 * MAX_IDX_NUMBER);
-	fluxDrawElementsRuns(&buffer, GL_TRIANGLES, counts, GL_UNSIGNED_INT, offsets, 3);
+	flux_draw_elements_runs(&buffer, GL_TRIANGLES, counts, GL_UNSIGNED_INT, offsets, 3);
 	assert(!error && calls == 2 && sizes[0] == MAX_IDX_NUMBER && sizes[1] == 3);
 	assert(batch_stats.fallbacks == 1);
 	reset();
@@ -180,7 +180,7 @@ int main(void) {
 		offsets[2] = i == 0 ? OFFSET(UINTPTR_MAX - 1) :
 		             i == 1 ? OFFSET(buffer.size - 4) : i == 2 ? OFFSET(13) : OFFSET(12);
 		counts[2] = i == 4 ? -1 : 3;
-		fluxDrawElementsRuns(&buffer, GL_TRIANGLES, counts, GL_UNSIGNED_SHORT, offsets, 3);
+		flux_draw_elements_runs(&buffer, GL_TRIANGLES, counts, GL_UNSIGNED_SHORT, offsets, 3);
 		assert(!calls && error == (i == 4 ? GL_INVALID_VALUE : GL_INVALID_OPERATION));
 	}
 	// Reconstruct each output span from whole inputs. No draw may cross a
@@ -197,7 +197,7 @@ int main(void) {
 			offsets[i] = counts[i] ? OFFSET(cursor) : OFFSET(UINTPTR_MAX);
 			cursor += counts[i] * width;
 		}
-		fluxDrawElementsRuns(&buffer, primitive - 1, counts,
+		flux_draw_elements_runs(&buffer, primitive - 1, counts,
 		                     width == 2 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT, offsets, 64);
 		assert(!error);
 		int pos = 0;

@@ -24,6 +24,7 @@ static int textures, programs, fail, unpack_row_len = 8;
 static struct { int status; const void *data; } texture_slots[2];
 #define sceGxmSetVertexProgram(ctx, p) (++programs)
 #define sceGxmSetFragmentProgram(ctx, p) (++programs)
+#define sceGxmSetVertexTexture(ctx, u, t) fakeBind()
 #define sceGxmSetFragmentTexture(ctx, u, t) fakeBind()
 static int fakeBind(void) { ++textures; return fail; }
 #define glGenTextures(n, p) (*(p) = 1)
@@ -43,7 +44,11 @@ static int fakeStream(unsigned slot, const void *address) {
 	return fail;
 }
 #define sceGxmSetVertexStream(ctx, slot, p) fakeStream(slot, p)
+#include "../source/flux_profiler.h"
 #include "../source/flux_stream.h"
+#define FLUX_BIND_EXTERNAL 1
+extern VglFluxStats flux_stats;
+#include "../source/flux_bind.h"
 #include "../source/flux_bind.c"
 #include "../source/flux_upload.c"
 
@@ -121,6 +126,20 @@ int main(void) {
 	vglSetBindingCache(0);
 	fluxTexture(0, &tex);
 	assert(textures == 6);
+	vglSetBindingCache(GL_TRUE);
+	SceGxmTexture vertex_tex = {{0}};
+	flux_vertex_texture(1, &vertex_tex);
+	flux_vertex_texture(1, &vertex_tex);
+	fluxTexture(1, &vertex_tex);
+	assert(textures == 8);
+	vertex_tex.words[2]++;
+	fail = 1;
+	flux_vertex_texture(1, &vertex_tex);
+	fail = 0;
+	flux_vertex_texture(1, &vertex_tex);
+	vglInvalidateBindings();
+	flux_vertex_texture(1, &vertex_tex);
+	assert(textures == 11);
 
 	VglUpload job = {0, 2, 2, &tex};
 	uint32_t ticket, id;

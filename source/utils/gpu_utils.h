@@ -49,7 +49,6 @@ static inline __attribute__((always_inline)) void *gpu_alloc_mapped_for_cpu(size
 // Alloc a generic memblock into sceGxm mapped memory and marks it for garbage collection
 static inline __attribute__((always_inline)) void *gpu_alloc_mapped_temp(size_t size) {
 #ifdef DISABLE_CIRCULAR_POOL
-	// Allocating memblock and marking it for garbage collection
 	void *res = gpu_alloc_mapped_for_cpu(size);
 
 #ifdef LOG_ERRORS

@@ -6,19 +6,24 @@
 
 GLboolean fluxSgxlPrepare(FluxSgxlBatch *batch, GLenum mode, const GLint *first,
                           const GLsizei *count, GLsizei draws) {
-	if (!batch || batch->buffer || !first || !count)
+	if (!batch || batch->buffer || !first || !count) {
 		return GL_FALSE;
-	int sprites = fluxSpriteRange(mode, first, count, draws);
-	uint32_t n = sprites ? 6u * draws : fluxIndexCount(mode, first, count, draws);
-	if (!n)
+	}
+	int sprites = flux_sprite_range(mode, first, count, draws);
+	uint32_t n = sprites ? 6u * draws : flux_index_count(mode, first, count, draws);
+	if (!n) {
 		return GL_FALSE;
+	}
 	uint16_t *data = malloc(n * sizeof(*data));
-	if (!data)
+	if (!data) {
 		return GL_FALSE;
-	if (sprites)
-		fluxBuildSpriteSpan(data, first[0], draws);
-	else
-		fluxWriteIndices(data, mode, first, count, draws);
+	}
+	if (sprites) {
+		flux_build_sprite_span(data, first[0], draws);
+	} else {
+		flux_write_indices(data, mode, first, count, draws);
+	}
+
 	GLint saved = 0, bytes = 0;
 	GLuint id = 0;
 	glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING, &saved);
@@ -36,7 +41,7 @@ GLboolean fluxSgxlPrepare(FluxSgxlBatch *batch, GLenum mode, const GLint *first,
 		return GL_FALSE;
 	}
 	batch->buffer = id;
-	batch->mode = sprites ? GL_TRIANGLES : fluxOutputMode(mode);
+	batch->mode = sprites ? GL_TRIANGLES : flux_output_mode(mode);
 	batch->indices = n;
 	return GL_TRUE;
 }

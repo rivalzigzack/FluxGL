@@ -16,11 +16,11 @@ int main(void) {
 		for (int j = 0; j < PER_MODE; ++j)
 			times[m][j] = PER_MODE - j + m;
 	}
-	completed = 36;
+	completed = MODE_COUNT * 2;
 	formatResults(NULL, 1);
 	assert(!strcmp(status_line, "TEST COMPLETE") && !strcmp(file_line, RESULT_CSV));
 	assert(strstr(timings[0], "248") && strstr(timings[3], "258"));
-	assert(strstr(progress_line, "36/36"));
+	assert(strstr(progress_line, "48/48"));
 	resultsFrame(pixels + 1);
 	assert(pixels[0] == 123 && pixels[960 * 544 + 1] == 123);
 	formatResults(NULL, 0);
