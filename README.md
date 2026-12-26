@@ -10,7 +10,11 @@ Imagine a game drawing 512 tiles from one texture atlas. The tiles share a shade
 
 Whether that saves time depends on the game. If the order changes every frame, copying indices might cost more than it saves. That's why the optimizations are optional and why the project includes a comparison against upstream vitaGL.
 
-## FluxGL 1.2.0 RC4
+## FluxGL 1.2.0 BETA-TEST
+
+This beta promotes the RC4 renderer (05b995c) to develop without changing its code. A PS Vita completed all four scenes in one Vita Graphics Benchmark Quick run at 960 × 544 with the default profile. Each scene had five seconds of measurement. The captures have no approved image references yet, so the run is a smoke test only.
+
+Please check fixed-function lighting, texture changes and frame pacing in your port. Include the build flags, clock settings and a capture if you see a regression.
 
 The client-array path uses NEON to find the largest unsigned 16-bit or 32-bit index. Buffer-backed draws that already know the range still skip the scan. Use `FLUX_SCALAR_INDICES=1` to disable the explicit intrinsics for comparison.
 
@@ -56,7 +60,7 @@ The fixed-function renderer now skips the maximum-index scan when all active str
 
 For meshes with a stable index order, `vglPrepareElementBatch` accepts a single range and 8-bit indices. It expands U8 to U16 once. The snapshot owns its indices. Rebuild it after edits. Replay uses the current vertices, transforms and lighting. The 32 KiB index limit and byte budget apply to the expanded data.
 
-## Test 1.2.0 RC4 on a Vita
+## Test 1.2.0 BETA-TEST on a Vita
 
 Use [vitaGL at 0346b5f](https://github.com/Rinnegatamante/vitaGL/tree/0346b5fb3c2dbaef4cc8ab55073a4bf8dbdd2c9c) for B. From the FluxGL folder run these commands.
 
