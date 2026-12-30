@@ -21,16 +21,17 @@ int main(void) {
 	for (unsigned i = 0; i < 8; i++) {
 		cur_vao = &arrays[i / 2];
 		p.vprog = &programs[i];
-		vertex_layout_cache_insert(&p, VERTEX_LAYOUT_ELEMENTS, i & 1, 0, 1, NULL);
+		vertex_layout_cache_insert(&p, VERTEX_LAYOUT_ELEMENTS, i & 1, 0, 1, i & 1, NULL);
 	}
 	for (unsigned i = 0; i < 1000; i++) {
 		cur_vao = &arrays[(i / 2) % 4];
 		vertex_layout_cache_entry *hit = vertex_layout_lookup(&p, VERTEX_LAYOUT_ELEMENTS, i & 1);
 		assert(hit && hit->vprog == &programs[i % 8]);
+		assert(hit->shared_stream == (i & 1));
 	}
 	cur_vao->vertex_layout_version++;
 	assert(!vertex_layout_lookup(&p, VERTEX_LAYOUT_ELEMENTS, 1));
-	vertex_layout_cache_insert(&p, VERTEX_LAYOUT_MULTI_DRAW, 0, 0, 0, &stride);
+	vertex_layout_cache_insert(&p, VERTEX_LAYOUT_MULTI_DRAW, 0, 0, 0, 0, &stride);
 	stride = 12;
 	assert(vertex_layout_lookup(&p, VERTEX_LAYOUT_MULTI_DRAW, 0)->stream[0] == 28);
 	p.vertex_layout_version++;

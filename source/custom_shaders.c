@@ -478,6 +478,7 @@ static inline __attribute__((always_inline)) void vertex_layout_setup_ptrs(progr
 }
 
 #include "flux_single.inc"
+#include "flux_interleaved.inc"
 
 static inline __attribute__((always_inline)) void flux_bind_layout(program *p,
 	vertex_layout_cache_entry *entry, uint32_t first, uint32_t count) {
@@ -488,7 +489,7 @@ static inline __attribute__((always_inline)) void flux_bind_layout(program *p,
 	p->vprog = entry->vprog;
 	fluxVertex(p->vprog);
 	upload_uniforms();
-	if (single) {
+	if (single || entry->shared_stream) {
 		fluxStream(0, ptrs[0]);
 		return;
 	}
@@ -1054,7 +1055,7 @@ void _glMultiDrawArrays_CustomShadersIMPL(SceGxmPrimitiveType gxm_p, uint16_t *i
 	// Uploading new vertex program
 	patch_vertex_program(p->vshader->id, attributes, p->attr_num, streams, p->attr_num, &p->vprog);
 #if defined(HAVE_VERTEX_LAYOUT_CACHE) && !defined(STRICT_DRAW_COMPLIANCE) && !defined(DRAW_SPEEDHACK)
-	vertex_layout_cache_insert(p, VERTEX_LAYOUT_MULTI_DRAW, 0, is_packed, GL_FALSE, streams);
+	vertex_layout_cache_insert(p, VERTEX_LAYOUT_MULTI_DRAW, 0, is_packed, GL_FALSE, GL_FALSE, streams);
 #endif
 	fluxVertex(p->vprog);
 
@@ -1295,9 +1296,15 @@ GLboolean _glDrawArrays_CustomShadersIMPL(GLint first, GLsizei count, GLboolean 
 #endif
 
 	// Uploading new vertex program
-	patch_vertex_program(p->vshader->id, attributes, p->attr_num, streams, p->attr_num, &p->vprog);
 #if defined(HAVE_VERTEX_LAYOUT_CACHE) && !defined(STRICT_DRAW_COMPLIANCE) && !defined(DRAW_SPEEDHACK)
-	vertex_layout_cache_insert(p, VERTEX_LAYOUT_ARRAYS, layout_variant, is_packed, GL_FALSE, streams);
+	GLboolean shared_stream = is_packed && flux_share_stream(p, streams);
+	if (shared_stream)
+		flux_patch_shared_stream(p, attributes, streams);
+	else
+		patch_vertex_program(p->vshader->id, attributes, p->attr_num, streams, p->attr_num, &p->vprog);
+	vertex_layout_cache_insert(p, VERTEX_LAYOUT_ARRAYS, layout_variant, is_packed, GL_FALSE, shared_stream, streams);
+#else
+	patch_vertex_program(p->vshader->id, attributes, p->attr_num, streams, p->attr_num, &p->vprog);
 #endif
 	fluxVertex(p->vprog);
 
@@ -1315,7 +1322,10 @@ GLboolean _glDrawArrays_CustomShadersIMPL(GLint first, GLsizei count, GLboolean 
 #ifdef STRICT_DRAW_COMPLIANCE
 			fluxStream(i, is_packed[i] ? ptrs[0] : ptrs[i]);
 #else
-			fluxStream(i, is_packed ? ptrs[0] : ptrs[i]);
+#ifdef HAVE_VERTEX_LAYOUT_CACHE
+			if (!shared_stream || i == 0)
+#endif
+				fluxStream(i, is_packed ? ptrs[0] : ptrs[i]);
 #endif
 #endif
 		} else {
@@ -1576,9 +1586,15 @@ GLboolean _glDrawElements_CustomShadersIMPL(uint16_t *idx_buf, GLsizei count, ui
 #endif
 
 	// Uploading new vertex program
-	patch_vertex_program(p->vshader->id, attributes, p->attr_num, streams, p->attr_num, &p->vprog);
 #if defined(HAVE_VERTEX_LAYOUT_CACHE) && !defined(STRICT_DRAW_COMPLIANCE) && !defined(DRAW_SPEEDHACK)
-	vertex_layout_cache_insert(p, VERTEX_LAYOUT_ELEMENTS, (uint8_t)index_type, is_packed, is_full_vbo, streams);
+	GLboolean shared_stream = is_packed && flux_share_stream(p, streams);
+	if (shared_stream)
+		flux_patch_shared_stream(p, attributes, streams);
+	else
+		patch_vertex_program(p->vshader->id, attributes, p->attr_num, streams, p->attr_num, &p->vprog);
+	vertex_layout_cache_insert(p, VERTEX_LAYOUT_ELEMENTS, (uint8_t)index_type, is_packed, is_full_vbo, shared_stream, streams);
+#else
+	patch_vertex_program(p->vshader->id, attributes, p->attr_num, streams, p->attr_num, &p->vprog);
 #endif
 	fluxVertex(p->vprog);
 
@@ -1596,7 +1612,10 @@ GLboolean _glDrawElements_CustomShadersIMPL(uint16_t *idx_buf, GLsizei count, ui
 #ifdef STRICT_DRAW_COMPLIANCE
 			fluxStream(i, is_packed[i] ? ptrs[0] : ptrs[i]);
 #else
-			fluxStream(i, is_packed ? ptrs[0] : ptrs[i]);
+#ifdef HAVE_VERTEX_LAYOUT_CACHE
+			if (!shared_stream || i == 0)
+#endif
+				fluxStream(i, is_packed ? ptrs[0] : ptrs[i]);
 #endif
 #endif
 		} else {

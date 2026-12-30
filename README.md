@@ -22,6 +22,10 @@ Vertex Layout Cache 2.0 holds eight layouts and remembers the most recent slot f
 
 Fixed-function lighting now prepares directions and point positions when the application sets a light. The four Cg templates use a new GXP cache directory, `v12002`. Compare lighting on hardware before adopting the build. Rounding can affect reference pixels.
 
+### Interleaved vertex streams (develop)
+
+On a cached draw path, attributes in a single packed VBO can share one GXM stream when they have the same stride and index source. Constants, client arrays, multiple buffers and mixed instance rates keep separate bindings. Both paths resolve live buffer storage after replacement. Build with `make -B LEGACY_SHARK=1 FLUX_SEPARATE_STREAMS=1` for the previous behavior. Compare captures as well as submission and wall times before drawing conclusions on performance.
+
 ### Frame profiler
 
 Link either the regular library or `libvitaGL-profile.a`. To compile the instrumented version yourself, run `make -B -j4 LEGACY_SHARK=1 FLUX_PROFILER=1`. Rebuild with `-B` when switching flags. No overlay or automatic log is enabled.
