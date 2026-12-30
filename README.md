@@ -10,9 +10,9 @@ Imagine a game drawing 512 tiles from one texture atlas. The tiles share a shade
 
 Whether that saves time depends on the game. If the order changes every frame, copying indices might cost more than it saves. That's why the optimizations are optional and why the project includes a comparison against upstream vitaGL.
 
-## FluxGL 1.2.0 BETA-TEST
+## FluxGL 1.2.0 BETA 2
 
-This beta promotes the RC4 renderer (05b995c) to develop without changing its code. A PS Vita completed all four scenes in one Vita Graphics Benchmark Quick run at 960 × 544 with the default profile. Each scene had five seconds of measurement. The captures have no approved image references yet, so the run is a smoke test only.
+Beta 2 fixes 32-bit index conversion for quads, line strips and line loops. Instanced line loops now use indices relative to the first vertex. Empty instance ranges skip submission, and invalid counts or allocation failures are handled before drawing.
 
 Please check fixed-function lighting, texture changes and frame pacing in your port. Include the build flags, clock settings and a capture if you see a regression.
 
@@ -22,11 +22,11 @@ Vertex Layout Cache 2.0 holds eight layouts and remembers the most recent slot f
 
 Fixed-function lighting now prepares directions and point positions when the application sets a light. The four Cg templates use a new GXP cache directory, `v12002`. Compare lighting on hardware before adopting the build. Rounding can affect reference pixels.
 
-### Interleaved vertex streams (develop)
+### Interleaved vertex streams
 
-Separate GXM streams are the default. In one five-second Basic 2D trial the shared-stream build ran at 92.55 FPS versus 105.62 FPS for separate streams, with identical control images. Repeat the comparison on your device before drawing conclusions.
+With the default vertex layout cache, packed attributes in one VBO share a GXM stream when their stride and index source match. Client arrays, constants, mixed buffers and different instance rates keep separate bindings. Use `make -B LEGACY_SHARK=1 FLUX_SEPARATE_STREAMS=1` to opt out. Rebuild with `make -B LEGACY_SHARK=1` to restore sharing.
 
-To test shared streams, rebuild with `make -B LEGACY_SHARK=1 FLUX_SHARED_STREAMS=1`. Only compatible attributes in the same packed VBO with matching stride and index source can share a stream. Rebuild with `make -B LEGACY_SHARK=1` to restore the default. The older `FLUX_SEPARATE_STREAMS=1` override still takes precedence.
+On a PS Vita, the shared-stream build and a follow-up separate-stream build produced identical control images in all four Quick scenes. Basic 2D measured 92.55 and 92.53 FPS respectively. An earlier separate-stream run reached 105.62 FPS. These short runs do not establish a general speedup or a cause for the variation.
 
 ### Frame profiler
 
@@ -50,7 +50,7 @@ RC3 caches up to four index layouts. After four consecutive replacements it uses
 
 Line loops of alternating lengths can share converted indices. The renderer also resolves samplers on the active texture unit and retires overflow allocations with their original frame.
 
-RC2 fixes texture coordinate selection when the first active unit is above zero in builds with `UNPURE_TEXCOORDS=1`. The fixed-function renderer now preserves the ninth attribute bit used by the third set of texture coordinates. RC4 updates the Cg templates and shader cache version.
+RC2 fixes texture coordinate selection when the first active unit is above zero in builds with `UNPURE_TEXCOORDS=1`. The fixed-function renderer now preserves the ninth attribute bit used by the third set of texture coordinates. This release updates the Cg templates and shader cache version.
 
 If your renderer alternates between two tile layouts, FluxGL can now keep both index buffers. In a host test with 1,000 alternating fan batches, this reduced persistent allocations from 3,000 to two. The test counts allocations. Vita frame times are still unmeasured.
 
@@ -66,7 +66,7 @@ The fixed-function renderer now skips the maximum-index scan when all active str
 
 For meshes with a stable index order, `vglPrepareElementBatch` accepts a single range and 8-bit indices. It expands U8 to U16 once. The snapshot owns its indices. Rebuild it after edits. Replay uses the current vertices, transforms and lighting. The 32 KiB index limit and byte budget apply to the expanded data.
 
-## Test 1.2.0 BETA-TEST on a Vita
+## Test 1.2.0 BETA 2 on a Vita
 
 Use [vitaGL at 0346b5f](https://github.com/Rinnegatamante/vitaGL/tree/0346b5fb3c2dbaef4cc8ab55073a4bf8dbdd2c9c) for B. From the FluxGL folder run these commands.
 

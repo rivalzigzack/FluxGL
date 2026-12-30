@@ -300,7 +300,8 @@ endif
 
 
 
-# Keep separate streams as the default. The older opt-out takes precedence.
+# Share matching packed VBO streams by default. Explicit opt-out takes precedence.
+FLUX_SHARED_STREAMS ?= 1
 ifeq ($(FLUX_SHARED_STREAMS),1)
 ifneq ($(FLUX_SEPARATE_STREAMS),1)
 CFLAGS += -DFLUX_SHARED_STREAMS

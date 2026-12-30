@@ -32,7 +32,7 @@ int main(void) {
 	}
 #ifndef FLUX_SHARED_STREAMS
 	assert(!flux_share_stream(&p, s));
-	puts("PASS: default keeps independent GXM streams on a compatible packed VBO");
+	puts("PASS: opt-out keeps independent GXM streams on a compatible packed VBO");
 	return 0;
 #endif
 	assert(flux_share_stream(&p, s));
