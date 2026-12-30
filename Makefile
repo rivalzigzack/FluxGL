@@ -300,7 +300,7 @@ endif
 
 
 
-CXXFLAGS  = $(CFLAGS) -fexceptions -std=gnu++11 -Wno-write-strings
+CXXFLAGS  = $(filter-out -Wno-incompatible-pointer-types,$(CFLAGS)) -fexceptions -std=gnu++11 -Wno-write-strings
 
 .PHONY: all clean install
 all: $(TARGET).a
@@ -313,7 +313,7 @@ source/custom_shaders.o: source/flux_uniform.inc
 source/ffp.o: source/flux_gxp.inc source/flux_ffp.inc $(wildcard source/shaders/ffp*.h)
 source/custom_shaders.o: source/flux_single.inc
 source/gxm.o: source/flux_purge.inc
-source/draw.o: source/flux_widen.inc source/flux_indices.h source/flux_batch.h source/flux_prepared.inc source/flux_elements.inc source/flux_ranges.inc source/flux_reuse.inc
+source/draw.o: source/flux_draw_indices.inc source/flux_convert.inc source/flux_widen.inc source/flux_indices.h source/flux_batch.h source/flux_prepared.inc source/flux_elements.inc source/flux_ranges.inc source/flux_reuse.inc
 $(OBJS): source/flux_profiler.h source/utils/gpu_utils.h source/utils/mem_utils.h source/vitaGL.h source/shared.h source/flux_stream.h source/flux_bind.h
 
 $(TARGET).a: $(OBJS)

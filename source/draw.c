@@ -25,138 +25,26 @@
 
 GLboolean prim_is_non_native = GL_FALSE; // Flag for when a primitive not supported natively by sceGxm is used
 
-#ifndef INDICES_DRAW_SPEEDHACK
-#define setup_elements_indices(type_t) \
-	type_t *ptr; \
-	if (gpu_buf != NULL && !prim_is_non_native) { \
-		ptr = src; \
-		gpu_buf->last_frame = vgl_framecount; \
-	} else { \
-		switch (mode) { \
-		case GL_QUADS: \
-			ptr = gpu_alloc_mapped_temp(count * 3 * sizeof(type_t)); \
-			for (GLsizei i = 0; i < count / 4; i++) { \
-				ptr[i * 6] = src[i * 4]; \
-				ptr[i * 6 + 1] = src[i * 4 + 1]; \
-				ptr[i * 6 + 2] = src[i * 4 + 3]; \
-				ptr[i * 6 + 3] = src[i * 4 + 1]; \
-				ptr[i * 6 + 4] = src[i * 4 + 2]; \
-				ptr[i * 6 + 5] = src[i * 4 + 3]; \
-			} \
-			count = (count / 2) * 3; \
-			break; \
-		case GL_LINE_STRIP: \
-			ptr = gpu_alloc_mapped_temp((count - 1) * 2 * sizeof(type_t)); \
-			for (GLsizei i = 0; i < count - 1; i++) { \
-				ptr[i * 2] = src[i]; \
-				ptr[i * 2 + 1] = src[i + 1]; \
-			} \
-			count = (count - 1) * 2; \
-			break; \
-		case GL_LINE_LOOP: \
-			ptr = gpu_alloc_mapped_temp(count * 2 * sizeof(type_t)); \
-			for (GLsizei i = 0; i < count - 1; i++) { \
-				ptr[i * 2] = src[i]; \
-				ptr[i * 2 + 1] = src[i + 1]; \
-			} \
-			ptr[(count - 1) * 2] = src[count - 1]; \
-			ptr[(count - 1) * 2 + 1] = src[0]; \
-			count = count * 2; \
-			break; \
-		default: \
-			ptr = gpu_alloc_mapped_temp(count * sizeof(type_t)); \
-			vgl_fast_memcpy(ptr, src, count * sizeof(type_t)); \
-			break; \
-		} \
-	}
-#else
-#define setup_elements_indices(type_t) \
-	type_t *ptr; \
-	if (gpu_buf != NULL && !prim_is_non_native) { \
-		ptr = src; \
-		gpu_buf->last_frame = vgl_framecount; \
-	} else { \
-		switch (mode) { \
-		case GL_QUADS: \
-			ptr = gpu_alloc_mapped_temp(count * 3 * sizeof(type_t)); \
-			for (GLsizei i = 0; i < count / 4; i++) { \
-				ptr[i * 6] = src[i * 4]; \
-				ptr[i * 6 + 1] = src[i * 4 + 1]; \
-				ptr[i * 6 + 2] = src[i * 4 + 3]; \
-				ptr[i * 6 + 3] = src[i * 4 + 1]; \
-				ptr[i * 6 + 4] = src[i * 4 + 2]; \
-				ptr[i * 6 + 5] = src[i * 4 + 3]; \
-			} \
-			count = (count / 2) * 3; \
-			break; \
-		case GL_LINE_STRIP: \
-			ptr = gpu_alloc_mapped_temp((count - 1) * 2 * sizeof(type_t)); \
-			for (GLsizei i = 0; i < count - 1; i++) { \
-				ptr[i * 2] = src[i]; \
-				ptr[i * 2 + 1] = src[i + 1]; \
-			} \
-			count = (count - 1) * 2; \
-			break; \
-		case GL_LINE_LOOP: \
-			ptr = gpu_alloc_mapped_temp(count * 2 * sizeof(type_t)); \
-			for (GLsizei i = 0; i < count - 1; i++) { \
-				ptr[i * 2] = src[i]; \
-				ptr[i * 2 + 1] = src[i + 1]; \
-			} \
-			ptr[(count - 1) * 2] = src[count - 1]; \
-			ptr[(count - 1) * 2 + 1] = src[0]; \
-			count = count * 2; \
-			break; \
-		default: \
-			ptr = src; \
-			break; \
-		} \
-	}
-#endif
-
-#define setup_8bit_elements_indices() \
-	uint16_t *ptr; \
-	switch (mode) { \
-	case GL_QUADS: \
-		ptr = gpu_alloc_mapped_temp(count * 3 * sizeof(uint16_t)); \
-		for (GLsizei i = 0; i < count / 4; i++) { \
-			ptr[i * 6] = src[i * 4]; \
-			ptr[i * 6 + 1] = src[i * 4 + 1]; \
-			ptr[i * 6 + 2] = src[i * 4 + 3]; \
-			ptr[i * 6 + 3] = src[i * 4 + 1]; \
-			ptr[i * 6 + 4] = src[i * 4 + 2]; \
-			ptr[i * 6 + 5] = src[i * 4 + 3]; \
-		} \
-		count = (count / 2) * 3; \
-		break; \
-	case GL_LINE_STRIP: \
-		ptr = gpu_alloc_mapped_temp((count - 1) * 2 * sizeof(uint16_t)); \
-		for (GLsizei i = 0; i < count - 1; i++) { \
-			ptr[i * 2] = src[i]; \
-			ptr[i * 2 + 1] = src[i + 1]; \
-		} \
-		count = (count - 1) * 2; \
-		break; \
-	case GL_LINE_LOOP: \
-		ptr = gpu_alloc_mapped_temp(count * 2 * sizeof(uint16_t)); \
-		for (GLsizei i = 0; i < count - 1; i++) { \
-			ptr[i * 2] = src[i]; \
-			ptr[i * 2 + 1] = src[i + 1]; \
-		} \
-		ptr[(count - 1) * 2] = src[count - 1]; \
-		ptr[(count - 1) * 2 + 1] = src[0]; \
-		count = count * 2; \
-		break; \
-	default: \
-		ptr = src; \
-		break; \
-	}
-
 #include "flux_widen.inc"
 
 // FluxGL 0.2. The caller guarantees constant state and VBO contents until End.
 #include "flux_batch.h"
 #include "flux_reuse.inc"
+#include "flux_draw_indices.inc"
+
+#define setup_elements_indices(convert) \
+	const void *ptr; \
+	if (gpu_buf && !prim_is_non_native && type != GL_UNSIGNED_BYTE) { \
+		ptr = src; \
+		gpu_buf->last_frame = vgl_framecount; \
+	} else { \
+		ptr = convert(mode, src, &count, type == GL_UNSIGNED_BYTE); \
+		if (!ptr) { \
+			restore_polygon_mode(gxm_p); \
+			SET_GL_ERROR(GL_OUT_OF_MEMORY) \
+		} \
+	}
+
 static GLboolean batch_enabled;
 static GLboolean recording;
 static GLenum run_mode;
@@ -257,43 +145,11 @@ void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
 	if (is_draw_legal)
 #endif
 	{
-		uint16_t *ptr;
-		switch (mode) {
-		case GL_QUADS:
-			ptr = default_quads_idx_ptr;
-			count = (count / 2) * 3;
-			break;
-		case GL_LINE_STRIP:
-			ptr = default_line_strips_idx_ptr;
-			count = (count - 1) * 2;
-			break;
-		case GL_LINE_LOOP: {
-			// The converted table depends only on count; reuse a pinned copy
-			// instead of rebuilding it on every draw.
-			uint16_t *cached = flux_get_loop_indices(count);
-			if (cached) {
-				ptr = cached;
-			} else {
-				ptr = gpu_alloc_mapped_temp(count * 2 * sizeof(uint16_t));
-				if (!ptr) {
-					restore_polygon_mode(gxm_p);
-					SET_GL_ERROR(GL_OUT_OF_MEMORY)
-				}
-				flux_write_loop_indices(ptr, count);
-			}
-			count *= 2;
-			break;
+		uint16_t *ptr = flux_array_indices(mode, &count);
+		if (!ptr) {
+			restore_polygon_mode(gxm_p);
+			SET_GL_ERROR(GL_OUT_OF_MEMORY)
 		}
-		default:
-			ptr = default_idx_ptr;
-			break;
-		}
-
-#ifndef SKIP_ERROR_HANDLING
-		if (count > MAX_IDX_NUMBER) {
-			vgl_log("%s:%d Attempting to draw a model with glDrawArrays which is too big! Consider increasing MAX_IDX_NUMBER value... (Max requested index: %d)\n", __FILE__, __LINE__, count - 1);
-		}
-#endif
 		flux_draw(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U16, ptr, count);
 	}
 	restore_polygon_mode(gxm_p);
@@ -510,12 +366,24 @@ void glDrawArraysInstanced(GLenum mode, GLint first, GLsizei count, GLsizei prim
 #ifndef SKIP_ERROR_HANDLING
 	if (phase == MODEL_CREATION) {
 		SET_GL_ERROR(GL_INVALID_OPERATION)
-	} else if (count <= 0) {
-		SET_GL_ERROR_WITH_VALUE(GL_INVALID_VALUE, count)
 	} else if (cur_program == 0) {
 		SET_GL_ERROR(GL_INVALID_OPERATION)
 	}
 #endif
+	if (count < 0 || primcount < 0) {
+		SET_GL_ERROR(GL_INVALID_VALUE)
+	}
+	if (!count || !primcount)
+		return;
+	if (first < 0 || first > INT32_MAX - count || count > flux_vertex_limit(mode)) {
+		SET_GL_ERROR(GL_INVALID_VALUE)
+	}
+	uint32_t wrap = flux_output_count(mode, count);
+	if (!wrap)
+		return;
+	if (!flux_instances_fit(wrap, primcount)) {
+		SET_GL_ERROR(GL_INVALID_VALUE)
+	}
 	SceGxmPrimitiveType gxm_p;
 	gl_primitive_to_gxm(mode, gxm_p, count);
 	scene_reset();
@@ -525,34 +393,12 @@ void glDrawArraysInstanced(GLenum mode, GLint first, GLsizei count, GLsizei prim
 	if (is_draw_legal)
 #endif
 	{
-		uint16_t *ptr;
-		switch (mode) {
-		case GL_QUADS:
-			ptr = default_quads_idx_ptr;
-			count = (count / 2) * 3;
-			break;
-		case GL_LINE_STRIP:
-			ptr = default_line_strips_idx_ptr;
-			count = (count - 1) * 2;
-			break;
-		case GL_LINE_LOOP:
-			ptr = gpu_alloc_mapped_temp(count * 2 * sizeof(uint16_t));
-			vgl_fast_memcpy(ptr, default_line_strips_idx_ptr + first * 2, (count - 1) * 2 * sizeof(uint16_t));
-			ptr[(count - 1) * 2] = count - 1;
-			ptr[(count - 1) * 2 + 1] = 0;
-			count *= 2;
-			break;
-		default:
-			ptr = default_idx_ptr;
-			break;
+		uint16_t *ptr = flux_array_indices(mode, &count);
+		if (!ptr) {
+			restore_polygon_mode(gxm_p);
+			SET_GL_ERROR(GL_OUT_OF_MEMORY)
 		}
-
-#ifndef SKIP_ERROR_HANDLING
-		if (count > MAX_IDX_NUMBER) {
-			vgl_log("%s:%d Attempting to draw a model with glDrawArraysInstanced which is too big! Consider increasing MAX_IDX_NUMBER value... (Max requested index: %d)\n", __FILE__, __LINE__, count - 1);
-		}
-#endif
-		flux_draw_instanced(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U16, ptr, count * primcount, count);
+		flux_draw_instanced(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U16, ptr, (uint32_t)count * (uint32_t)primcount, count);
 	}
 	restore_polygon_mode(gxm_p);
 }
@@ -610,14 +456,11 @@ void glDrawElements(GLenum mode, GLsizei count, GLenum type, const GLvoid *gl_in
 	if (is_draw_legal)
 #endif
 	{
-		if (type == GL_UNSIGNED_SHORT) {
-			setup_elements_indices(uint16_t);
-			flux_draw(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U16, ptr, count);
-		} else if (type == GL_UNSIGNED_INT) {
-			setup_elements_indices(uint32_t);
+		if (type == GL_UNSIGNED_INT) {
+			setup_elements_indices(flux_convert_u32);
 			flux_draw(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U32, ptr, count);
 		} else {
-			setup_8bit_elements_indices();
+			setup_elements_indices(flux_convert_u16);
 			flux_draw(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U16, ptr, count);
 		}
 	}
@@ -689,12 +532,12 @@ void glDrawElementsBaseVertex(GLenum mode, GLsizei count, GLenum type, const GLv
 #endif
 	{
 		if (type == GL_UNSIGNED_INT) {
-			setup_elements_indices(uint32_t);
+			setup_elements_indices(flux_convert_u32);
 			flux_draw(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U32 + baseVertex, ptr, count);
 		}
 		else
 		{
-			setup_elements_indices(uint16_t);
+			setup_elements_indices(flux_convert_u16);
 			flux_draw(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U16 + baseVertex, ptr, count);
 		}
 	}
@@ -737,12 +580,12 @@ void glDrawRangeElements(GLenum mode, GLuint start, GLuint end, GLsizei count, G
 #endif
 	{
 		if (type == GL_UNSIGNED_INT) {
-			setup_elements_indices(uint32_t);
+			setup_elements_indices(flux_convert_u32);
 			flux_draw(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U32, ptr, count);
 		}
 		else
 		{
-			setup_elements_indices(uint16_t);
+			setup_elements_indices(flux_convert_u16);
 			flux_draw(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U16, ptr, count);
 		}
 	}
@@ -783,12 +626,12 @@ void glDrawRangeElementsBaseVertex(GLenum mode, GLuint start, GLuint end, GLsize
 #endif
 	{
 		if (type == GL_UNSIGNED_INT) {
-			setup_elements_indices(uint32_t)
+			setup_elements_indices(flux_convert_u32);
 			flux_draw(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U32 + baseVertex, ptr, count);
 		}
 		else
 		{
-			setup_elements_indices(uint16_t)
+			setup_elements_indices(flux_convert_u16);
 			flux_draw(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U16 + baseVertex, ptr, count);
 		}
 	}
@@ -803,13 +646,22 @@ void glDrawElementsInstanced(GLenum mode, GLsizei count, GLenum type, const void
 		SET_GL_ERROR_WITH_VALUE(GL_INVALID_ENUM, type)
 	} else if (phase == MODEL_CREATION) {
 		SET_GL_ERROR(GL_INVALID_OPERATION)
-	} else if (count <= 0) {
-		SET_GL_ERROR_WITH_VALUE(GL_INVALID_VALUE, count)
 	} else if (cur_program == 0) {
 		SET_GL_ERROR(GL_INVALID_OPERATION)
 	}
 #endif
 
+	if (count < 0 || primcount < 0) {
+		SET_GL_ERROR(GL_INVALID_VALUE)
+	}
+	if (!count || !primcount)
+		return;
+	uint32_t wrap = flux_output_count(mode, count);
+	if (!wrap)
+		return;
+	if (!flux_instances_fit(wrap, primcount)) {
+		SET_GL_ERROR(GL_INVALID_VALUE)
+	}
 	SceGxmPrimitiveType gxm_p;
 	gl_primitive_to_gxm(mode, gxm_p, count);
 	scene_reset();
@@ -823,13 +675,13 @@ void glDrawElementsInstanced(GLenum mode, GLsizei count, GLenum type, const void
 #endif
 	{
 		if (type == GL_UNSIGNED_INT) {
-			setup_elements_indices(uint32_t);
-			flux_draw_instanced(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U32, ptr, count * primcount, count);
+			setup_elements_indices(flux_convert_u32);
+			flux_draw_instanced(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U32, ptr, (uint32_t)count * (uint32_t)primcount, count);
 		}
 		else
 		{
-			setup_elements_indices(uint16_t);
-			flux_draw_instanced(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U16, ptr, count * primcount, count);
+			setup_elements_indices(flux_convert_u16);
+			flux_draw_instanced(gxm_context, gxm_p, SCE_GXM_INDEX_FORMAT_U16, ptr, (uint32_t)count * (uint32_t)primcount, count);
 		}
 	}
 	restore_polygon_mode(gxm_p);
