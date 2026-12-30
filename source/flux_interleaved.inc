@@ -2,7 +2,9 @@
 // Only on a layout miss. A packed VBO already stores absolute attribute
 // offsets. One GXM stream suffices when every fetch advances identically.
 static inline GLboolean flux_share_stream(const program *p, const SceGxmVertexStream *streams) {
-#ifdef FLUX_SEPARATE_STREAMS
+#ifndef FLUX_SHARED_STREAMS
+	(void)p;
+	(void)streams;
 	return GL_FALSE;
 #else
 	if (p->attr_num < 2 || !streams[0].stride)

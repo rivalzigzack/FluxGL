@@ -300,8 +300,11 @@ endif
 
 
 
-ifeq ($(FLUX_SEPARATE_STREAMS),1)
-CFLAGS += -DFLUX_SEPARATE_STREAMS
+# Keep separate streams as the default. The older opt-out takes precedence.
+ifeq ($(FLUX_SHARED_STREAMS),1)
+ifneq ($(FLUX_SEPARATE_STREAMS),1)
+CFLAGS += -DFLUX_SHARED_STREAMS
+endif
 endif
 
 CXXFLAGS  = $(filter-out -Wno-incompatible-pointer-types,$(CFLAGS)) -fexceptions -std=gnu++11 -Wno-write-strings

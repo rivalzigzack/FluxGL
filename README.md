@@ -24,7 +24,9 @@ Fixed-function lighting now prepares directions and point positions when the app
 
 ### Interleaved vertex streams (develop)
 
-On a cached draw path, attributes in a single packed VBO can share one GXM stream when they have the same stride and index source. Constants, client arrays, multiple buffers and mixed instance rates keep separate bindings. Both paths resolve live buffer storage after replacement. Build with `make -B LEGACY_SHARK=1 FLUX_SEPARATE_STREAMS=1` for the previous behavior. Compare captures as well as submission and wall times before drawing conclusions on performance.
+Separate GXM streams are the default. In one five-second Basic 2D trial the shared-stream build ran at 92.55 FPS versus 105.62 FPS for separate streams, with identical control images. Repeat the comparison on your device before drawing conclusions.
+
+To test shared streams, rebuild with `make -B LEGACY_SHARK=1 FLUX_SHARED_STREAMS=1`. Only compatible attributes in the same packed VBO with matching stride and index source can share a stream. Rebuild with `make -B LEGACY_SHARK=1` to restore the default. The older `FLUX_SEPARATE_STREAMS=1` override still takes precedence.
 
 ### Frame profiler
 

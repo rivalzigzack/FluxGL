@@ -27,7 +27,9 @@ int main(void) {
 		cur_vao = &arrays[(i / 2) % 4];
 		vertex_layout_cache_entry *hit = vertex_layout_lookup(&p, VERTEX_LAYOUT_ELEMENTS, i & 1);
 		assert(hit && hit->vprog == &programs[i % 8]);
+#ifdef FLUX_SHARED_STREAMS
 		assert(hit->shared_stream == (i & 1));
+#endif
 	}
 	cur_vao->vertex_layout_version++;
 	assert(!vertex_layout_lookup(&p, VERTEX_LAYOUT_ELEMENTS, 1));

@@ -14,7 +14,9 @@ typedef struct {
 	uint8_t variant;
 	GLboolean is_packed;
 	GLboolean is_full_vbo;
+#ifdef FLUX_SHARED_STREAMS
 	GLboolean shared_stream;
+#endif
 	SceGxmVertexStream stream[VERTEX_ATTRIBS_NUM];
 	SceGxmVertexProgram *vprog;
 } vertex_layout_cache_entry;
@@ -58,7 +60,11 @@ static inline __attribute__((always_inline)) void vertex_layout_cache_insert(pro
 	entry->variant = variant;
 	entry->is_packed = is_packed;
 	entry->is_full_vbo = is_full_vbo;
+#ifdef FLUX_SHARED_STREAMS
 	entry->shared_stream = shared_stream;
+#else
+	(void)shared_stream;
+#endif
 	// Only multi-draw needs a cached copy of the stream strides.
 	if (type == VERTEX_LAYOUT_MULTI_DRAW) {
 		vgl_fast_memcpy(entry->stream, streams, p->attr_num * sizeof(SceGxmVertexStream));

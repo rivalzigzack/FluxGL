@@ -489,7 +489,10 @@ static inline __attribute__((always_inline)) void flux_bind_layout(program *p,
 	p->vprog = entry->vprog;
 	fluxVertex(p->vprog);
 	upload_uniforms();
-	if (single || entry->shared_stream) {
+#ifdef FLUX_SHARED_STREAMS
+	single = single || entry->shared_stream;
+#endif
+	if (single) {
 		fluxStream(0, ptrs[0]);
 		return;
 	}

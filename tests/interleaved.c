@@ -30,6 +30,11 @@ int main(void) {
 		s[i] = (SceGxmVertexStream){68, 0};
 		a[i] = (SceGxmVertexAttribute){i, i*12, 4-i};
 	}
+#ifndef FLUX_SHARED_STREAMS
+	assert(!flux_share_stream(&p, s));
+	puts("PASS: default keeps independent GXM streams on a compatible packed VBO");
+	return 0;
+#endif
 	assert(flux_share_stream(&p, s));
 	flux_patch_shared_stream(&p, a, s);
 	assert(p.vprog == 42 && a[4].streamIndex == 4);
